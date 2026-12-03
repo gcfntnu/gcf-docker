@@ -300,6 +300,10 @@ bad=$(grep -E -- '-\([0-9]+\)$' "$dump/ncRNA.fas" | head -3 | tr '\n' ' ' || tru
 perl "$extras" mask "$dump/ncRNA.fas" "$dump/cDNA.fas" | tee -a "$log" || die "masking snoRNA copies failed"
 perl "$extras" add45s "$dump/ncRNA.fas" "$src/$pre_rrna.fa" "45S_pre-rRNA-$pre_rrna" "$pre_rrna" | tee -a "$log" \
     || die "adding the 45S pre-rRNA failed"
+# gcfntnu/gcf-docker#65: the CCA on every mature tRNA, so that UNITAS's run-time check (by the last bases) adds nothing.
+perl "$extras" cca "$dump/ncRNA.fas" | tee -a "$log" || die "adding CCA to the tRNAs failed"
+bad=$(awk '/^>/ { t = ($0 ~ /^>(tRNA|Mt_tRNA)\|/ && $0 !~ /tRF-1_|tRNA-leader_/); next } t && $0 !~ /CCA$/' "$dump/ncRNA.fas" | head -1)
+[[ -z $bad ]] || die "a mature tRNA record of ncRNA.fas does not end in CCA: $bad"
 if (( ! keep_raw )); then
     rm -f "$dump/ensembl_ncRNA" "$dump/ensembl_cDNA" "$dump/miRBase_hairpin"
 fi

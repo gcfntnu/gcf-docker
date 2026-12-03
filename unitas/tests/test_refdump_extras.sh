@@ -55,4 +55,39 @@ printf '>a\nACGT\n>b\nACGT\n' > "$tmp/two.fa"
 perl "$extras" add45s "$tmp/ncRNA.fas" "$tmp/two.fa" X a 2> /dev/null && fail "a FASTA with two records should fail"
 perl "$extras" add45s "$tmp/ncRNA.fas" "$tmp/45s.fa" 45S_pre-rRNA-NR_046235.2 NR_046235.2 2> "$tmp/wrong.err" && fail "another accession version should fail"
 grep -q "is not NR_046235.2" "$tmp/wrong.err" || fail "unexpected error: $(cat "$tmp/wrong.err")"
+
+# cca (gcfntnu/gcf-docker#65): every mature tRNA record gets CCA once, whatever its last bases; tRF-1, tRNA-leader and
+# other classes are left as they are; a second run is refused.
+{
+    printf '>tRNA|tRNA-Ala-AGC-1-1\nGGGGGTGTAGCTCAGTGGTAGAGCGCGTGCTTAGCATGCACGAGGTCCTGGGTTCGATCCCCAGCACCTCCA\n'
+    printf '>tRNA|tRNA-Pro-AGG-1-1\nGGCTCGTTGGTCTAGGGGTATGATTCTCGCTTAGGGTGCGAGAGGTCCCGGGTTCAAATCCCGGACGAGCCC\n'
+    printf '>tRNA|tRNA-Gly-GCC-1-1\nGCATTGGTGGTTCAGTGGTAGAATTCTCGCCTGCCACGCGGGAGGCCCGGGTTCGATTCCCGGCCAATGCA\n'
+    printf '>tRNA|tRNA-Xxx-NNN-1-1\nGGGGGTGTAGCTCAGC\n'
+    printf '>Mt_tRNA|MT-TA-ENSG00000210127.1\nAAGGGCTTAGCTTAATTAAAGTGGCTGATTTGCGTTCAGTTGATGCAGAGTGGGGTTTTGCAGTCCTTA\n'
+    printf '>tRNA|tRF-1_tRNA-Asp-GTC-2-6\nAAAAGTTGCTTTTT\n'
+    printf '>tRNA|tRNA-leader_tRNA-Cys-GCA-1-1\nACGTTTAGCC\n'
+    printf '>Mt_tRNA|tRF-1_MT-TA\nTTTTCCA\n'
+    printf '>snoRNA|SNORD1-ENSG1\nGATGATGACCA\n'
+} > "$tmp/cca.fas"
+out=$(perl "$extras" cca "$tmp/cca.fas") || fail "cca failed"
+[[ $out == "appended CCA to 4 tRNA and 1 Mt_tRNA records (1 had ended CCA and 1 CC, so UNITAS added no or part of the CCA)" ]] \
+    || fail "unexpected cca summary: $out"
+expect() {  # expect NAME SEQUENCE: the record NAME of cca.fas has SEQUENCE
+    awk -v n=">$1" -v s="$2" '$0 == n { getline q; found = (q == s) } END { exit !found }' "$tmp/cca.fas" \
+        || fail "$1: expected $2"
+}
+expect 'tRNA|tRNA-Ala-AGC-1-1' GGGGGTGTAGCTCAGTGGTAGAGCGCGTGCTTAGCATGCACGAGGTCCTGGGTTCGATCCCCAGCACCTCCACCA
+expect 'tRNA|tRNA-Pro-AGG-1-1' GGCTCGTTGGTCTAGGGGTATGATTCTCGCTTAGGGTGCGAGAGGTCCCGGGTTCAAATCCCGGACGAGCCCCCA
+expect 'tRNA|tRNA-Gly-GCC-1-1' GCATTGGTGGTTCAGTGGTAGAATTCTCGCCTGCCACGCGGGAGGCCCGGGTTCGATTCCCGGCCAATGCACCA
+expect 'tRNA|tRNA-Xxx-NNN-1-1' GGGGGTGTAGCTCAGCCCA
+expect 'Mt_tRNA|MT-TA-ENSG00000210127.1' AAGGGCTTAGCTTAATTAAAGTGGCTGATTTGCGTTCAGTTGATGCAGAGTGGGGTTTTGCAGTCCTTACCA
+expect 'tRNA|tRF-1_tRNA-Asp-GTC-2-6' AAAAGTTGCTTTTT
+expect 'tRNA|tRNA-leader_tRNA-Cys-GCA-1-1' ACGTTTAGCC
+expect 'Mt_tRNA|tRF-1_MT-TA' TTTTCCA
+expect 'snoRNA|SNORD1-ENSG1' GATGATGACCA
+[[ -s $tmp/cca.fas.gcf-cca ]] || fail "cca did not write its marker"
+perl "$extras" cca "$tmp/cca.fas" 2> "$tmp/cca.err" && fail "a second cca run should fail"
+grep -q 'already added' "$tmp/cca.err" || fail "unexpected error: $(cat "$tmp/cca.err")"
+printf '>snoRNA|S\nACGT\n' > "$tmp/none.fas"
+perl "$extras" cca "$tmp/none.fas" 2> /dev/null && fail "a file without tRNA records should fail"
 echo "test_refdump_extras.sh: ok"
