@@ -14,6 +14,15 @@
 #       unspliced isoforms) contain whole snoRNAs, and UNITAS divides a read equally over every matching
 #       record, so a snoRNA read went mostly to lncRNA and mRNA. The rest of each host transcript is kept.
 #       Prints one summary line: records, copies and bases masked per file.
+#
+#   unitas_refdump_extras.pl cca NCRNA_FAS
+#       Append CCA to every mature tRNA record of ncRNA.fas (`tRNA|` and `Mt_tRNA|`, not the tRF-1 and tRNA-leader
+#       records), once (gcfntnu/gcf-docker#65). The tRNA genes (GtRNAdb, Ensembl) never encode the CCA, which is added
+#       after transcription. UNITAS adds it at run time from the record's last bases: nothing to a record ending CCA,
+#       A to one ending CC, CA to one ending C. So a gene that happens to end CCA or CC (a C-C acceptor stem before
+#       the discriminator) never got its real CCA, and its mature 3' fragments could not align. With the CCA appended
+#       here, every record ends CCA and UNITAS adds nothing. Writes NCRNA_FAS.gcf-cca beside it and refuses to run
+#       when that file exists. Prints one summary line.
 use strict;
 use warnings;
 
@@ -105,6 +114,31 @@ elsif ($command eq 'mask') {
     printf "masked %d snoRNA/scaRNA sequences: ncRNA.fas %d records, %d copies, %d nt; cDNA.fas %d records, %d copies, %d nt\n",
         scalar(keys %snorna), @in_ncrna, @in_cdna;
 }
+elsif ($command eq 'cca') {
+    @ARGV == 1 or die "usage: unitas_refdump_extras.pl cca NCRNA_FAS\n";
+    my ($ncrna) = @ARGV;
+    die "unitas_refdump_extras.pl: CCA was already added to $ncrna ($ncrna.gcf-cca exists)\n" if -e "$ncrna.gcf-cca";
+    my $records = read_fasta($ncrna);
+    my %added = (tRNA => 0, Mt_tRNA => 0);
+    my %ended;
+    for my $record (@$records) {
+        # UNITAS's own test for the records it adds CCA to (unitas_1.8.0.pl: /tRNA\|/, without tRF-1_ or tRNA-leader_)
+        next unless $record->[0] =~ /^>(tRNA|Mt_tRNA)\|/ && $record->[0] !~ /tRF-1_|tRNA-leader_/;
+        my $class = $1;
+        $record->[1] =~ /^[ACGTN]+$/i or die "unitas_refdump_extras.pl: $record->[0] has letters other than ACGTN\n";
+        $ended{CCA}++ if $record->[1] =~ /CCA$/i;
+        $ended{CC}++ if $record->[1] =~ /CC$/i;
+        $record->[1] .= 'CCA';
+        $added{$class}++;
+    }
+    $added{tRNA} or die "unitas_refdump_extras.pl: no mature tRNA records in $ncrna\n";
+    write_fasta($ncrna, $records);
+    open(my $mark, '>', "$ncrna.gcf-cca") or die "unitas_refdump_extras.pl: cannot write $ncrna.gcf-cca: $!\n";
+    print $mark "CCA appended to $added{tRNA} tRNA and $added{Mt_tRNA} Mt_tRNA records\n";
+    close $mark or die "unitas_refdump_extras.pl: cannot write $ncrna.gcf-cca: $!\n";
+    printf "appended CCA to %d tRNA and %d Mt_tRNA records (%d had ended CCA and %d CC, so UNITAS added no or part of the CCA)\n",
+        $added{tRNA}, $added{Mt_tRNA}, $ended{CCA} // 0, $ended{CC} // 0;
+}
 else {
-    die "usage: unitas_refdump_extras.pl add45s NCRNA_FAS PRE_RRNA_FASTA NAME ACCESSION | mask NCRNA_FAS CDNA_FAS\n";
+    die "usage: unitas_refdump_extras.pl add45s NCRNA_FAS PRE_RRNA_FASTA NAME ACCESSION | mask NCRNA_FAS CDNA_FAS | cca NCRNA_FAS\n";
 }

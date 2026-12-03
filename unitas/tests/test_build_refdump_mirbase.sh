@@ -18,11 +18,12 @@ mkdir -p "$tmp/static"
 cat > "$tmp/fake_unitas.pl" <<'EOF'
 #!/usr/bin/env bash
 # fake unitas.pl -refdump -species S -mirror M: a dump with the files the builder checks;
-# FAKE_UNITAS_NCRNA (printf %b) replaces ncRNA.fas
+# FAKE_UNITAS_NCRNA (printf %b) replaces ncRNA.fas; ncRNA.fas holds one mature tRNA record (the CCA step needs one)
 species=$3 d=UNITAS_refdump_$3
 mkdir -p "$d"
 for f in db_versions.info ncRNA.fas cDNA.fas tRF-1.fas tRNA_leader.fas miRBase_mature piRclDB \
          miRBase_hairpin_Human.fas miRBase_hairpin_non-Human.fas; do printf '>x\nACGT\n' > "$d/$f"; done
+printf '>x\nACGT\n>tRNA|tRNA-Ala-AGC-1-1\nGGGGGTGTAGCTCAG\n' > "$d/ncRNA.fas"
 [[ -z ${FAKE_UNITAS_NCRNA:-} ]] || printf '%b' "$FAKE_UNITAS_NCRNA" > "$d/ncRNA.fas"
 EOF
 printf '>tRNA|tRF-1_>#297\nACGT\n>tRNA|tRF-1_x\nACGT\n' > "$tmp/static/tRF-1.fas"   # rat-like '>' inside a name
@@ -66,6 +67,9 @@ awk -F'\t' -v u="$efetch" '$1 == "NR_046235.3.fa" && $2 == u && length($3) == 64
 tail -2 "$dump/ncRNA.fas" | diff -u - <(printf '>rRNA|45S_pre-rRNA-NR_046235.3\nTACCTGGTTGATCCTGCCAGTCGTACGACTCTTAGCGG\n') \
     || fail "ncRNA.fas does not end with the 45S pre-rRNA record"
 grep -q '^masked ' "$dump/gcf_refdump.log" || fail "gcf_refdump.log does not report the snoRNA masking"
+# gcfntnu/gcf-docker#65: the mature tRNA record ends with the appended CCA, and the log records the step.
+grep -qx 'GGGGGTGTAGCTCAGCCA' "$dump/ncRNA.fas" || fail "the tRNA record of ncRNA.fas does not end with the appended CCA"
+grep -q '^appended CCA to 1 tRNA ' "$dump/gcf_refdump.log" || fail "gcf_refdump.log does not report the CCA step"
 
 # piRNA clusters and SILVA come from their public sources, recorded with checksums; SILVA is reduced
 # to the species (taxid 9606) in the old server's layout; only tRF-1 and tRNA leaders are static.
@@ -117,6 +121,6 @@ grep -q "headers with '>' after the first character.*lncRNA|>ENST1.1-ENSG1.1" "$
 if FAKE_UNITAS_NCRNA='>lncRNA|LINCX-(2)\nACGT\n' build dup --mirbase-release 23.1; then fail "a '-(2)' name passed"; fi
 grep -q 'names without the gene ID.*lncRNA|LINCX-(2)' "$tmp/dup.out" || fail "'-(2)': $(tail -2 "$tmp/dup.out")"
 [[ ! -e $tmp/gt/UNITAS_refdump_homo_sapiens.tar.gz && ! -e $tmp/dup/UNITAS_refdump_homo_sapiens.tar.gz ]] || fail "a rejected dump was written"
-FAKE_UNITAS_NCRNA='>lncRNA|LINCX-ENSG1.1_(2)\nACGT\n>lncRNA|ENST5.1-ENSG5.1\nACGT\n' build fixed --mirbase-release 23.1 \
+FAKE_UNITAS_NCRNA='>lncRNA|LINCX-ENSG1.1_(2)\nACGT\n>lncRNA|ENST5.1-ENSG5.1\nACGT\n>tRNA|tRNA-Ala-AGC-1-1\nGGGG\n' build fixed --mirbase-release 23.1 \
     || fail "fixed names were rejected: $(tail -2 "$tmp/fixed.out")"
 echo ok
