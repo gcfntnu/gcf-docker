@@ -1,6 +1,6 @@
 FROM gcfntnu/build-base:22.04
 
-# unitas 1.8.0 with GCF fixes (image tag 1.8.0-9).
+# unitas 1.8.0 with GCF fixes (image tag 1.8.0-10).
 #   1.8.0-1: offline build and workflow fixes, see unitas-1.8.0-1.patch.
 #   1.8.0-2: unitas_build_refdump.sh strips own species prefixes from miRBase hairpin names
 #            (unitas_normalize_hairpin.awk, gcfntnu/gcf-docker#8). unitas.pl is unchanged.
@@ -27,6 +27,10 @@ FROM gcfntnu/build-base:22.04
 #   1.8.0-9: unitas_build_refdump.sh appends CCA to every mature tRNA record of ncRNA.fas (unitas_refdump_extras.pl cca,
 #            gcfntnu/gcf-docker#65): UNITAS's run-time CCA check by the last bases gave tRNAs ending CC or CCA no or part
 #            of their CCA. unitas.pl is unchanged; dumps built by 1.8.0-8 lack the step.
+#   1.8.0-10: unitas_build_refdump.sh takes the genome assembly from --ensembl-release and the GtRNAdb set from the
+#            assembly, stopping where no set exists (rat GRCr8, Ensembl 114 and later), and records the release and
+#            assembly in gcf_manifest.tsv (gcfntnu/gcf-docker#67). Before, rat was always GRCr8 with GtRNAdb rn7.
+#            unitas.pl is unchanged.
 #
 # The upstream host (www.smallrnagroup.uni-mainz.de) is gone, so the script and SeqMap are
 # supplied locally in files/ (git-ignored; local builds only):
@@ -41,7 +45,7 @@ FROM gcfntnu/build-base:22.04
 # piRNAclusterDB and SILVA.
 
 ENV UNITAS_VERSION=1.8.0
-ENV UNITAS_BUILD=1.8.0-9
+ENV UNITAS_BUILD=1.8.0-10
 ARG UNITAS_PATCH=unitas-1.8.0-1.patch
 ARG UNITAS_PATCH_REFDUMP=unitas-1.8.0-6.patch
 ENV PATH=/opt/unitas:$PATH

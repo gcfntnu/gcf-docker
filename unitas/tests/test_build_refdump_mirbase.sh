@@ -5,7 +5,7 @@
 # SILVA, md5-checked (a wrong md5 fails), and only tRF-1 and tRNA leaders from the static dump.
 # The dump is rejected for ncRNA names from an unpatched unitas.pl (gcfntnu/gcf-docker#56).
 # A fake curl (tests/fake_curl) serves tiny files and logs the requested URLs; a fake unitas.pl
-# writes a minimal dump.
+# (tests/fake_unitas) writes a minimal dump.
 # No network, no UNITAS.
 # Usage: tests/test_build_refdump_mirbase.sh
 set -euo pipefail
@@ -15,17 +15,6 @@ tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
 mkdir -p "$tmp/static"
-cat > "$tmp/fake_unitas.pl" <<'EOF'
-#!/usr/bin/env bash
-# fake unitas.pl -refdump -species S -mirror M: a dump with the files the builder checks;
-# FAKE_UNITAS_NCRNA (printf %b) replaces ncRNA.fas; ncRNA.fas holds one mature tRNA record (the CCA step needs one)
-species=$3 d=UNITAS_refdump_$3
-mkdir -p "$d"
-for f in db_versions.info ncRNA.fas cDNA.fas tRF-1.fas tRNA_leader.fas miRBase_mature piRclDB \
-         miRBase_hairpin_Human.fas miRBase_hairpin_non-Human.fas; do printf '>x\nACGT\n' > "$d/$f"; done
-printf '>x\nACGT\n>tRNA|tRNA-Ala-AGC-1-1\nGGGGGTGTAGCTCAG\n' > "$d/ncRNA.fas"
-[[ -z ${FAKE_UNITAS_NCRNA:-} ]] || printf '%b' "$FAKE_UNITAS_NCRNA" > "$d/ncRNA.fas"
-EOF
 printf '>tRNA|tRF-1_>#297\nACGT\n>tRNA|tRF-1_x\nACGT\n' > "$tmp/static/tRF-1.fas"   # rat-like '>' inside a name
 printf '>s\nACGT\n' > "$tmp/static/tRNA_leader.fas"
 cat > "$tmp/static/db_versions.info" <<'EOF'
@@ -35,7 +24,7 @@ EOF
 
 # The fakes are exported functions, not files on PATH: /tmp may be noexec (docker --tmpfs), and a
 # skipped fake would let the builder download the real data or run the real unitas.pl.
-export FAKE_CURL=$here/fake_curl FAKE_UNITAS=$tmp/fake_unitas.pl
+export FAKE_CURL=$here/fake_curl FAKE_UNITAS=$here/fake_unitas
 curl() { bash "$FAKE_CURL" "$@"; }
 unitas.pl() { bash "$FAKE_UNITAS" "$@"; }
 export -f curl unitas.pl

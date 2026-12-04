@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Build UNITAS_refdump_<species> from primary sources, without the defunct smallRNAgroup server.
 #
-# Downloaded (pinned per run):  Ensembl ncRNA + cDNA (cdna.all), GtRNAdb tRNAs, and the miRNAs:
+# Downloaded (pinned per run):  Ensembl ncRNA + cDNA (cdna.all) and GtRNAdb tRNAs, on the genome
+#                               assembly of --ensembl-release (table below), and the miRNAs:
 #                               miRBase mature + hairpin, or MirGeneDB mature + star + precursors
 #                               (--mirna-db). miRBase comes from the release-specific download
 #                               (--mirbase-release); MirGeneDB from the current files, checked
@@ -47,7 +48,7 @@
 #                                [--mirgenedb-release X] [--workdir DIR] [--keep-raw]
 #   --species          homo_sapiens | mus_musculus | rattus_norvegicus
 #   --static-dir       existing UNITAS_refdump_<species> to take tRF-1 and tRNA leaders from
-#   --ensembl-release  Ensembl release to download, e.g. 116
+#   --ensembl-release  Ensembl release to download, e.g. 116; it decides the assembly (below)
 #   --outdir           writes UNITAS_refdump_<species>/ and UNITAS_refdump_<species>.tar.gz here
 #   --mirna-db         miRNA database: mirbase (default) or mirgenedb
 #   --mirbase-release  miRBase release to download, e.g. 23.1; required with --mirna-db mirbase
@@ -56,6 +57,19 @@
 #                      (default: read from mirgenedb.org)
 #   --keep-raw         keep the raw downloads (ensembl_ncRNA, ensembl_cDNA, miRBase_hairpin) in
 #                      the dump; UNITAS only reads them while building the dump
+#
+# Assembly (gcfntnu/gcf-docker#67): the Ensembl ncRNA and cDNA and the GtRNAdb tRNAs come from one genome
+# assembly, the one of the Ensembl release. A release whose assembly has no GtRNAdb set, or that the builder does not
+# support, stops before any download instead of mixing assemblies:
+#   species            Ensembl release  assembly   GtRNAdb
+#   homo_sapiens       76 and later     GRCh38     Hsapi38/hg38    (75 and earlier, GRCh37: stop)
+#   mus_musculus       103 and later    GRCm39     Mmusc39/mm39    (102 and earlier, GRCm38: stop)
+#   rattus_norvegicus  80-104           Rnor_6.0   Rnorv6/rn6
+#                      105-113          mRatBN7.2  Rnorv7/rn7
+#                      114 and later    GRCr8      none: stop      (79 and earlier, Rnor_5.0: none, stop)
+# The other sources have no genome coordinates the dump uses: miRBase or MirGeneDB, SILVA and the 45S record are
+# sequences, and the piRNA clusters, tRF-1 and tRNA leaders are not tied to this assembly. The dump records the release
+# and assembly in gcf_manifest.tsv (key, value), which gcf-workflows checks against the genome's Ensembl release.
 set -euo pipefail
 
 species= static= ensembl= outdir= mirbase_release= workdir= keep_raw=0 mirna_db=mirbase mirgenedb_release=
@@ -91,15 +105,30 @@ esac
 for name in species static ensembl outdir; do
     [[ -n ${!name} ]] || die "--${name/ensembl/ensembl-release} is required (see --help)"
 done
-[[ $ensembl =~ ^[0-9]+$ ]] || die "--ensembl-release must be a number, got $ensembl"
+[[ $ensembl =~ ^[1-9][0-9]*$ ]] || die "--ensembl-release must be a number, got $ensembl"
 
-# Ensembl species name and assembly, GtRNAdb genome, NCBI taxid (for SILVA). GtRNAdb has no rat
-# GRCr8 (rn8) build; rn7 is the newest.
+# Ensembl species name, NCBI taxid (for SILVA), the 45S pre-rRNA.
 case $species in
-    homo_sapiens)      ens_name=Homo_sapiens;      ens_asm=GRCh38; gtrnadb=Hsapi38/hg38; org=Human; code=hsa; taxid=9606;  pre_rrna=NR_046235.3 ;;
-    mus_musculus)      ens_name=Mus_musculus;      ens_asm=GRCm39; gtrnadb=Mmusc39/mm39; org=Mouse; code=mmu; taxid=10090; pre_rrna=NR_046233.2 ;;
-    rattus_norvegicus) ens_name=Rattus_norvegicus; ens_asm=GRCr8;  gtrnadb=Rnorv7/rn7;   org=Rat;   code=rno; taxid=10116; pre_rrna=NR_046239.1 ;;
+    homo_sapiens)      ens_name=Homo_sapiens;      org=Human; code=hsa; taxid=9606;  pre_rrna=NR_046235.3 ;;
+    mus_musculus)      ens_name=Mus_musculus;      org=Mouse; code=mmu; taxid=10090; pre_rrna=NR_046233.2 ;;
+    rattus_norvegicus) ens_name=Rattus_norvegicus; org=Rat;   code=rno; taxid=10116; pre_rrna=NR_046239.1 ;;
     *) die "unsupported species $species (homo_sapiens, mus_musculus, rattus_norvegicus)" ;;
+esac
+# The assembly of the Ensembl release and its GtRNAdb set (the table in the header), before any download.
+no_assembly() {  # assembly reason
+    die "$species on Ensembl $ensembl is $1, $2; supported: human 76 and later (GRCh38), mouse 103 and later (GRCm39), rat 80-104 (Rnor_6.0) and 105-113 (mRatBN7.2)"
+}
+case $species in
+    homo_sapiens) (( ensembl >= 76 )) || no_assembly GRCh37 'which the builder does not support'
+        ens_asm=GRCh38 gtrnadb=Hsapi38/hg38 ;;
+    mus_musculus) (( ensembl >= 103 )) || no_assembly GRCm38 'which the builder does not support'
+        ens_asm=GRCm39 gtrnadb=Mmusc39/mm39 ;;
+    rattus_norvegicus)
+        if (( ensembl >= 114 )); then no_assembly GRCr8 'which has no GtRNAdb tRNA set (no rn8)'
+        elif (( ensembl >= 105 )); then ens_asm=mRatBN7.2 gtrnadb=Rnorv7/rn7
+        elif (( ensembl >= 80 )); then ens_asm=Rnor_6.0 gtrnadb=Rnorv6/rn6
+        else no_assembly Rnor_5.0 'which has no GtRNAdb tRNA set (no rn5)'
+        fi ;;
 esac
 
 for f in tRF-1.fas tRNA_leader.fas db_versions.info; do
@@ -314,6 +343,9 @@ else
     cp "$src/mirgenedb_$code.gff3" "$dump/gcf_mirgenedb.gff3"
 fi
 printf 'database\trelease\n%s\t%s\n' "$mirna_db" "${mirbase_release}${mirgenedb_release}" > "$dump/gcf_mirna_db.tsv"
+# The dump's genome assembly (gcfntnu/gcf-docker#67): gcf-workflows checks ensembl_release against the genome's release.
+printf 'key\tvalue\nspecies\t%s\nensembl_release\t%s\ngenome_assembly\t%s\nassembly_sources\t%s\ngtrnadb\t%s\nbuilder_image\t%s\n' \
+    "$species" "$ensembl" "$ens_asm" 'Ensembl ncRNA, Ensembl cDNA, GtRNAdb tRNAs' "$gtrnadb" "${UNITAS_BUILD:-NA}" > "$dump/gcf_manifest.tsv"
 cp "$log" "$dump/gcf_refdump.log"
 echo "$normalize_note" >> "$dump/gcf_refdump.log"
 
