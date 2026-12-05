@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Build UNITAS_refdump_<species> from primary sources, without the defunct smallRNAgroup server.
 #
-# Downloaded (pinned per run):  Ensembl ncRNA + cDNA (cdna.all) and GtRNAdb tRNAs, on the genome
+# Downloaded (pinned per run):  Ensembl ncRNA + cDNA (cdna.all), kept to the genes of the release's main
+#                               GTF (the primary assembly), and GtRNAdb tRNAs, on the genome
 #                               assembly of --ensembl-release (table below), and the miRNAs:
 #                               miRBase mature + hairpin, or MirGeneDB mature + star + precursors
 #                               (--mirna-db). miRBase comes from the release-specific download
@@ -29,6 +30,14 @@
 # transcripts <symbol>-<gene>_(n) (formerly <symbol>-(n), which merged transcripts of genes sharing a
 # symbol); the dump is rejected if either old form appears (gcfntnu/gcf-docker#56). The static
 # tRF-1 and tRNA-leader names lose any '>' after their first character (rat: tRF-1_>#297).
+# The image's unitas.pl (unitas-1.8.0-11.patch) names Ensembl cDNA records <symbol>-<gene>, or <gene> without a symbol;
+# before, <symbol> alone (gcfntnu/gcf-docker#72). UNITAS keeps the longest transcript per <transcript biotype>|<name>,
+# so each gene now keeps its own record; the dump is rejected if a cDNA name lacks the gene ID.
+# Primary assembly only (#72): the Ensembl ncRNA and cDNA FASTA also hold the genes of the assembly's alternative
+# haplotypes and patches (human: about 3,200 genes, KIR, LILR, HLA and others), near-copies of primary genes that UNITAS
+# would count as further records of a read. Before UNITAS reads them, both files are kept to the genes of the release's
+# main GTF (<Species>.<assembly>.<release>.gtf.gz), which Ensembl writes for the chromosomes and the unlocalized and
+# unplaced scaffolds. A record without a gene ID stops the build. gcf_sources.tsv records the GTF and the counts.
 # After the dump is written, unitas_refdump_extras.pl adds the 45S pre-rRNA to ncRNA.fas as
 # rRNA|45S_pre-rRNA-<accession> (gcfntnu/gcf-docker#61: reads from the 5' end of the 5.8S long form, 28S 5'-end variants
 # and the spacers had no reference), and masks by N every exact copy of a snoRNA or scaRNA (at least 50 nt) inside other
@@ -58,7 +67,7 @@
 #   --keep-raw         keep the raw downloads (ensembl_ncRNA, ensembl_cDNA, miRBase_hairpin) in
 #                      the dump; UNITAS only reads them while building the dump
 #
-# Assembly (gcfntnu/gcf-docker#67): the Ensembl ncRNA and cDNA and the GtRNAdb tRNAs come from one genome
+# Assembly (gcfntnu/gcf-docker#67): the Ensembl ncRNA, cDNA and GTF and the GtRNAdb tRNAs come from one genome
 # assembly, the one of the Ensembl release. A release whose assembly has no GtRNAdb set, or that the builder does not
 # support, stops before any download instead of mixing assemblies:
 #   species            Ensembl release  assembly   GtRNAdb
@@ -196,6 +205,28 @@ cdna=$ens_name.$ens_asm.cdna.all.fa.gz
 trna=$(basename "$gtrnadb")-tRNAs.fa
 fetch "$ens_base/ncrna/$ncrna" "$src/$ncrna" fasta.gz
 fetch "$ens_base/cdna/$cdna" "$src/$cdna" fasta.gz
+# Primary assembly only (gcfntnu/gcf-docker#72, header): the genes of the release's main GTF.
+gtf=$ens_name.$ens_asm.$ensembl.gtf.gz
+fetch "https://ftp.ensembl.org/pub/release-$ensembl/gtf/$species/$gtf" "$src/$gtf"
+gzip -dc "$src/$gtf" | awk -F'\t' '!/^#/ { if (NF != 9) exit 1; if ($3 == "gene" && match($9, /gene_id "[^"]+"/)) print substr($9, RSTART + 9, RLENGTH - 10) }' \
+    > "$workdir/primary_genes.txt" || die "not a GTF: $gtf"
+[[ -s $workdir/primary_genes.txt ]] || die "no genes in $gtf"
+primary_only() {  # in.fa.gz out.fa.gz: the records of the GTF's genes (gene IDs compared without version)
+    local counts=$workdir/$(basename "$1").counts
+    gzip -dc "$1" | awk -v genes="$workdir/primary_genes.txt" -v counts="$counts" '
+        BEGIN { while ((getline g < genes) > 0) keep[g] = 1; n[0] = n[1] = 0 }
+        /^>/ { if (!match($0, / gene:[^ ]+/)) { print "no gene ID: " $0 > "/dev/stderr"; exit 2 }
+               g = substr($0, RSTART + 6, RLENGTH - 6); sub(/\.[0-9]+$/, "", g); on = (g in keep); n[on]++ }
+        on { print }
+        END { print n[1], n[0] > counts }' | gzip -n > "$2" || die "keeping the primary-assembly genes of $(basename "$1") failed"
+    read -r kept dropped < "$counts"
+    (( kept > 0 )) || die "no record of $(basename "$1") is a gene of $gtf"
+    printf '%s\t%s\t%s\t%s\n' "$(basename "$2")" "gcf:genes of $gtf, $kept records kept, $dropped dropped" \
+        "$(sha256sum "$2" | cut -d' ' -f1)" "NA" >> "$sources"
+    echo "gcf: $(basename "$1"): kept $kept records of genes in $gtf, dropped $dropped (alternative haplotypes and patches)"
+}
+primary_only "$src/$ncrna" "$src/primary.$ncrna"
+primary_only "$src/$cdna" "$src/primary.$cdna"
 # The species' 45S pre-rRNA, a pinned RefSeq version (gcfntnu/gcf-docker#61), added to ncRNA.fas after the dump
 fetch "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=nuccore&id=$pre_rrna&rettype=fasta&retmode=text" \
     "$src/$pre_rrna.fa" fasta
@@ -297,8 +328,8 @@ cat > "$U/URLs/gtRNAdb" <<EOF
 \$piRclDB_date='$pirc_date';
 EOF
 echo "%piRclDB_urls=('$species'=>'file://$src/piRNAclusters.fasta');" > "$U/URLs/piRclDB"
-echo "%ensembl_ncRNA=('$species'=>'file://$src/$ncrna');" > "$U/URLs/Ensembl_ncRNA"
-echo "%ensembl_cDNA=('$species'=>'file://$src/$cdna');" > "$U/URLs/Ensembl_cDNA"
+echo "%ensembl_ncRNA=('$species'=>'file://$src/primary.$ncrna');" > "$U/URLs/Ensembl_ncRNA"
+echo "%ensembl_cDNA=('$species'=>'file://$src/primary.$cdna');" > "$U/URLs/Ensembl_cDNA"
 
 echo "build UNITAS_refdump_$species (Ensembl $ensembl $ens_asm, GtRNAdb $(basename "$gtrnadb"), $mirna_label)"
 log=$workdir/run/refdump.log
@@ -323,6 +354,9 @@ bad=$(grep -h '^>.*>' "$dump/ncRNA.fas" "$dump/cDNA.fas" | head -3 | tr '\n' ' '
 [[ -z $bad ]] || die "headers with '>' after the first character (unitas.pl without unitas-1.8.0-6.patch?): $bad"
 bad=$(grep -E -- '-\([0-9]+\)$' "$dump/ncRNA.fas" | head -3 | tr '\n' ' ' || true)
 [[ -z $bad ]] || die "ncRNA.fas names without the gene ID, <symbol>-(n) (unitas.pl without unitas-1.8.0-6.patch?): $bad"
+# gcfntnu/gcf-docker#72: every cDNA name carries the Ensembl gene ID, <symbol>-<gene>.<version> or <gene>.<version>.
+bad=$(grep '^>' "$dump/cDNA.fas" | grep -Ev '^>[^|]+\|(.+-)?ENS[A-Z]*G[0-9]+\.[0-9]+$' | head -3 | tr '\n' ' ' || true)
+[[ -z $bad ]] || die "cDNA.fas names without the Ensembl gene ID (unitas.pl without unitas-1.8.0-11.patch?): $bad"
 # gcfntnu/gcf-docker#61 and #62: the 45S pre-rRNA in ncRNA.fas, and snoRNA/scaRNA copies masked by N in other ncRNA
 # and cDNA records (host-gene transcripts), since UNITAS divides a read equally over every matching record.
 # Masking first, so the 45S record is never masked.
@@ -345,7 +379,7 @@ fi
 printf 'database\trelease\n%s\t%s\n' "$mirna_db" "${mirbase_release}${mirgenedb_release}" > "$dump/gcf_mirna_db.tsv"
 # The dump's genome assembly (gcfntnu/gcf-docker#67): gcf-workflows checks ensembl_release against the genome's release.
 printf 'key\tvalue\nspecies\t%s\nensembl_release\t%s\ngenome_assembly\t%s\nassembly_sources\t%s\ngtrnadb\t%s\nbuilder_image\t%s\n' \
-    "$species" "$ensembl" "$ens_asm" 'Ensembl ncRNA, Ensembl cDNA, GtRNAdb tRNAs' "$gtrnadb" "${UNITAS_BUILD:-NA}" > "$dump/gcf_manifest.tsv"
+    "$species" "$ensembl" "$ens_asm" 'Ensembl ncRNA, Ensembl cDNA, Ensembl GTF, GtRNAdb tRNAs' "$gtrnadb" "${UNITAS_BUILD:-NA}" > "$dump/gcf_manifest.tsv"
 cp "$log" "$dump/gcf_refdump.log"
 echo "$normalize_note" >> "$dump/gcf_refdump.log"
 

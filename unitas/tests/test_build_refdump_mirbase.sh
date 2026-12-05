@@ -3,7 +3,8 @@
 # requested, the release is required, an unavailable release fails, and the release and file
 # checksums are recorded in the dump; piRNA clusters come from piRNAclusterDB and SILVA 132 from
 # SILVA, md5-checked (a wrong md5 fails), and only tRF-1 and tRNA leaders from the static dump.
-# The dump is rejected for ncRNA names from an unpatched unitas.pl (gcfntnu/gcf-docker#56).
+# The dump is rejected for ncRNA names from an unpatched unitas.pl (gcfntnu/gcf-docker#56), and for cDNA names
+# without the gene ID (#72).
 # A fake curl (tests/fake_curl) serves tiny files and logs the requested URLs; a fake unitas.pl
 # (tests/fake_unitas) writes a minimal dump.
 # No network, no UNITAS.
@@ -109,7 +110,11 @@ if FAKE_UNITAS_NCRNA='>lncRNA|>ENST1.1-ENSG1.1\nACGT\n' build gt --mirbase-relea
 grep -q "headers with '>' after the first character.*lncRNA|>ENST1.1-ENSG1.1" "$tmp/gt.out" || fail "'|>': $(tail -2 "$tmp/gt.out")"
 if FAKE_UNITAS_NCRNA='>lncRNA|LINCX-(2)\nACGT\n' build dup --mirbase-release 23.1; then fail "a '-(2)' name passed"; fi
 grep -q 'names without the gene ID.*lncRNA|LINCX-(2)' "$tmp/dup.out" || fail "'-(2)': $(tail -2 "$tmp/dup.out")"
-[[ ! -e $tmp/gt/UNITAS_refdump_homo_sapiens.tar.gz && ! -e $tmp/dup/UNITAS_refdump_homo_sapiens.tar.gz ]] || fail "a rejected dump was written"
+# cDNA names without the gene ID, from an unitas.pl without unitas-1.8.0-11.patch (gcfntnu/gcf-docker#72).
+if FAKE_UNITAS_CDNA='>protein_coding|GENEX\nACGT\n' build nogene --mirbase-release 23.1; then fail "a cDNA name without a gene ID passed"; fi
+grep -q 'cDNA.fas names without the Ensembl gene ID.*protein_coding|GENEX' "$tmp/nogene.out" || fail "cDNA: $(tail -2 "$tmp/nogene.out")"
+[[ ! -e $tmp/gt/UNITAS_refdump_homo_sapiens.tar.gz && ! -e $tmp/dup/UNITAS_refdump_homo_sapiens.tar.gz \
+   && ! -e $tmp/nogene/UNITAS_refdump_homo_sapiens.tar.gz ]] || fail "a rejected dump was written"
 FAKE_UNITAS_NCRNA='>lncRNA|LINCX-ENSG1.1_(2)\nACGT\n>lncRNA|ENST5.1-ENSG5.1\nACGT\n>tRNA|tRNA-Ala-AGC-1-1\nGGGG\n' build fixed --mirbase-release 23.1 \
     || fail "fixed names were rejected: $(tail -2 "$tmp/fixed.out")"
 echo ok
