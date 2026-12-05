@@ -15,17 +15,11 @@ command -v unitas.pl > /dev/null || { echo "skip: no unitas.pl on PATH (run in t
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
-mkdir -p "$tmp/static"
 # The fake curl is an exported function, not a file on PATH: /tmp may be noexec (docker --tmpfs),
 # and a skipped fake would let the builder download the real data.
 export FAKE_CURL=$here/fake_curl
 curl() { bash "$FAKE_CURL" "$@"; }
 export -f curl
-for f in tRF-1.fas tRNA_leader.fas; do printf '>s\nACGT\n' > "$tmp/static/$f"; done
-cat > "$tmp/static/db_versions.info" <<'EOF'
-tRF-1 sequence data version/date: ......... 09.04.2019 (dd.mm.yyyy)
-tRNA-leader sequence data version/date: ... 09.04.2019 (dd.mm.yyyy)
-EOF
 h() {  # transcript gene biotype [symbol]: an Ensembl 116 ncRNA header
     printf '>%s ncrna chromosome:GRCh38:1:1:100:1 gene:%s gene_biotype:%s transcript_biotype:%s%s description:x\n' \
         "$1" "$2" "$3" "$3" "${4:+ gene_symbol:$4}"
@@ -37,11 +31,13 @@ h() {  # transcript gene biotype [symbol]: an Ensembl 116 ncRNA header
     h ENST00000000004.1 ENSG00000000002.1 lncRNA LINCX; printf 'GGGGGTTTTT\n'
     h ENST00000000005.1 ENSG00000000005.1 lncRNA; printf 'ACGTACGTAC\n'
     h ENST00000000006.1 ENSG00000000006.1 miRNA MIRX; printf 'UUUUUUUUUU\n'
+    # the fake MT sequence's tRNA (tests/fake_curl), for its tRF-1 and tRNA leader (#71)
+    printf '>ENST00000000013.1 ncrna chromosome:GRCh38:MT:61:75:1 gene:ENSG00000000013.1 gene_biotype:Mt_tRNA transcript_biotype:Mt_tRNA gene_symbol:MT-TF\nGAGTGTAGCTTAACA\n'
 } > "$tmp/ncrna.fa"
 
 export FAKE_CURL_LOG=$tmp/urls FAKE_NCRNA=$tmp/ncrna.fa
 : > "$FAKE_CURL_LOG"
-if ! bash "$script" --species homo_sapiens --static-dir "$tmp/static" --ensembl-release 116 \
+if ! bash "$script" --species homo_sapiens --ensembl-release 116 \
         --mirbase-release 23.1 --workdir "$tmp/work" --outdir "$tmp/out" > "$tmp/out.log" 2>&1; then
     found=$tmp/work/run/UNITAS_refdump_homo_sapiens/ncRNA.fas
     [[ -s $found ]] && { echo "ncRNA.fas lncRNA/miRNA records:"; grep -A1 -E '^>(lncRNA|miRNA)\|' "$found" | grep -v '^--$'; } >&2
