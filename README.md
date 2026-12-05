@@ -40,7 +40,7 @@ Most images build on a small set of GCF base images, so build and publish a base
 
 ```
 anaconda/miniconda ─► python-base-conda:<python> ─┬─► python-default:3.12-<n>
-                                                  ├─► r-base-conda:<R> ─► r-default:<R>, sartools, orthogene, ...
+                                                  ├─► r-base-conda:<R> ─► r-default:<R>, r-analysis:<R>, sartools, orthogene, ...
                                                   └─► scanpy, star, psbio, vireo, mapmycells, ...
 ubuntu:22.04 ─► build-base:22.04 ─► bcl-convert, cellranger, unitas, metannotatorx2, ...
 ```
@@ -52,6 +52,7 @@ ubuntu:22.04 ─► build-base:22.04 ─► bcl-convert, cellranger, unitas, met
 | `gcfntnu/build-base` | `22.04` (older images use `16.04`, `20.04` and `latest`) | Ubuntu with compilers, CMake, autotools, Haskell Stack, `git`, `curl`, `wget` and common `-dev` libraries, for tools compiled from source. |
 | `gcfntnu/python-default` | `3.12-<n>` | The `default` container of gcf-workflows. Every direct dependency is pinned in [python-default/env.yml](python-default/env.yml), and the resolved environment of the published build is in [python-default/packages.txt](python-default/packages.txt). |
 | `gcfntnu/r-default` | the R version of its base | The `r-default` key of gcf-workflows: tidyverse, data.table, argparse/optparse, Cairo, hdf5r, RCurl, XML. |
+| `gcfntnu/r-analysis` | the R version of its base | R for gcf-workflows' AnnData/MuData objects: anndataR (an `.h5ad`, or one `.h5mu` modality read through its group, as [r-analysis/smoke/read_h5mu.R](r-analysis/smoke/read_h5mu.R) shows), rhdf5, SingleCellExperiment, limma, edgeR, jsonlite. `r-analysis/smoke/run.sh <tag>` writes a MuData with `gcfntnu/scanpy` and reads it back. |
 
 `r-base`, `python-base`, `python2-base`, `python2-base-conda` and `alpine-conda` are legacy bases that only older images use.
 
@@ -71,6 +72,7 @@ A dash under **Image** means no published image was found for the directory on D
 | [r-base-conda](r-base-conda/) | `gcfntnu/r-base-conda` | `gcfntnu/python-base-conda:3.12` |  | R from conda-forge on `python-base-conda` |
 | [python-default](python-default/) | `gcfntnu/python-default` | `gcfntnu/python-base-conda:3.12` | `3.12-1` | Default gcf-workflows container: pandas, polars, SciPy, PyArrow and friends, pinned in `env.yml` |
 | [r-default](r-default/) | `gcfntnu/r-default` | `gcfntnu/r-base-conda:4.5.3` | `4.5.3` | Default R container: tidyverse, data.table, argparse/optparse, Cairo, hdf5r |
+| [r-analysis](r-analysis/) | `gcfntnu/r-analysis` | `gcfntnu/r-base-conda:4.5.3 (digest)` | `4.5.3` | R analysis of AnnData/MuData objects: anndataR, rhdf5, SingleCellExperiment, limma, edgeR |
 | [r-base](r-base/) | `gcfntnu/r-base` | `bioconductor/bioconductor_docker:latest` |  | Legacy R base on `bioconductor/bioconductor_docker` |
 | [python-base](python-base/) | `gcfntnu/python-base` | `python:3.9-slim` |  | Legacy `python:3.9-slim` base |
 | [python2-base](python2-base/) | `gcfntnu/python2-base` | `python:2.7-slim` |  | Legacy Python 2.7 base |
@@ -142,7 +144,7 @@ A dash under **Image** means no published image was found for the directory on D
 | [psbio-immune](psbio-immune/) | `gcfntnu/psbio-immune` | `gcfntnu/python-base-conda:3.12` | `digest` | Parse Biosciences split-pipe with immune profiling |
 | [alevin](alevin/) | `gcfntnu/alevin` | `gcfntnu/python-base-conda:4.10.3` |  | Salmon alevin + scanpy |
 | [velocyto](velocyto/) | `gcfntnu/velocyto` | `gcfntnu/python-base-conda:4.10.3` | `0.17.17` | velocyto RNA velocity |
-| [scanpy](scanpy/) | `gcfntnu/scanpy` | `gcfntnu/python-base-conda:3.12` | `1.12.3` | Scanpy analysis environment |
+| [scanpy](scanpy/) | `gcfntnu/scanpy` | `gcfntnu/scanpy:1.12.3 (digest)` | `1.12.3-1` | Scanpy analysis environment (`1.12.3-1`: the `1.12.3` image plus mudata) |
 | [scanpy-analyse](scanpy-analyse/) | — | `gcfntnu/scanpy:1.12.3` |  | Scanpy with extra R/analysis dependencies |
 | [scasa](scasa/) | `gcfntnu/scasa` | `gcfntnu/r-base-conda:4.1.1` |  | Scasa isoform quantification |
 | [doublet-detection](doublet-detection/) | `gcfntnu/doublet-detection` | `gcfntnu/scanpy:1.12.3 (digest)` |  | Doublet detection (DoubletDetection, scanpy's Scrublet, scDblFinder, scds), on the `scanpy` image's Python stack |
@@ -205,7 +207,7 @@ A dash under **Image** means no published image was found for the directory on D
 | Directory | Image | Base | Used by gcf-workflows | Description |
 | --- | --- | --- | --- | --- |
 | [jupyterlab-base](jupyterlab-base/) | `gcfntnu/jupyterlab-base` | `gcfntnu/python-base-conda:4.8.2` |  | JupyterLab base |
-| [jupyterlab-scanpy](jupyterlab-scanpy/) | `gcfntnu/jupyterlab-scanpy` | `gcfntnu/scanpy:1.12.3 (digest)` | `1.12.3` | JupyterLab on `scanpy`; runs the singlecell `notebook:` rules, so its snakemake must equal gcf-workflows' Snakemake |
+| [jupyterlab-scanpy](jupyterlab-scanpy/) | `gcfntnu/jupyterlab-scanpy` | `gcfntnu/scanpy:1.12.3-1 (digest)` | `1.12.3` | JupyterLab on `scanpy`, with mudata from `1.12.3-2`; runs the singlecell `notebook:` rules, so its snakemake must equal gcf-workflows' Snakemake |
 | [jupyterlab-rnaseq](jupyterlab-rnaseq/) | `gcfntnu/jupyterlab-rnaseq` | `gcfntnu/rnaseq:1.3` | `1.3` | JupyterLab on `rnaseq` |
 | [jupyterlab-diff-exprs](jupyterlab-diff-exprs/) | `gcfntnu/jupyterlab-diff-exprs` | `gcfntnu/diff-exprs:1.3` | `1.2` | JupyterLab on `diff-exprs` |
 | [jupyterlab-co-exprs](jupyterlab-co-exprs/) | `gcfntnu/jupyterlab-co-exprs` | `gcfntnu/co-exprs:1.0` | `1.0` | JupyterLab on `co-exprs` |
@@ -267,12 +269,13 @@ The script:
 
 1. builds `Dockerfile` with `--no-cache` as `gcfntnu/<directory>:<tag>`, writing the output to `build.log`;
 2. pushes that tag only: not `latest`, and no other local tags of the image;
-3. if the directory has a `dependencies.txt`, does the same for each directory listed there, under the same tag (for example `scanpy/dependencies.txt` lists `jupyterlab-scanpy`, so `scanpy:1.12.3` also builds and pushes `jupyterlab-scanpy:1.12.3`).
+3. if the directory has a `dependencies.txt`, does the same for each directory listed there, under the same tag (for example `doublet-detection/dependencies.txt` lists `jupyterlab-doublet-detection`, so `doublet-detection:<tag>` also builds and pushes `jupyterlab-doublet-detection:<tag>`).
 
 It runs plain `docker`, so you need to be in the `docker` group, and it pushes with your own `docker login`. Set `DOCKER` to use another command, for example `DOCKER="sudo docker" ../bin/build_tag_push_gcfntnu.sh <tag>`; `sudo` then pushes with root's Docker login, not yours. It prints each command before running it and stops at the first failing build. Blank lines in `dependencies.txt` are skipped. Before running it:
 
 - **The image name is the directory name.** Directories published under another name (`entrezdirect`, `bfq-plot`, `INSPEcT`, the `signal/*` images) need a manual build, as do variant Dockerfiles such as `python-base-conda/Dockerfile-3.12`, because the script always builds `Dockerfile`.
-- **Images listed in `dependencies.txt` keep the base tag written in their own `FROM`.** Update that `FROM` (for example `FROM gcfntnu/scanpy:1.12.3` in `jupyterlab-scanpy/Dockerfile`) to the new tag before running the script. Otherwise the dependent image is built on the old base but tagged with the new version.
+- **Images listed in `dependencies.txt` keep the base tag written in their own `FROM`.** Update that `FROM` (for example `FROM gcfntnu/doublet-detection:4.3.0.post1` in `jupyterlab-doublet-detection/Dockerfile`) to the new tag before running the script. Otherwise the dependent image is built on the old base but tagged with the new version.
+- **`jupyterlab-scanpy` is not a dependency of `scanpy`.** It has revisions of its own (`1.12.3-2` is built on `scanpy:1.12.3-1` by digest), so a `scanpy` release under the helper would push a `jupyterlab-scanpy` tag that may already exist. Build and publish it by hand under a free tag.
 
 ### By hand
 

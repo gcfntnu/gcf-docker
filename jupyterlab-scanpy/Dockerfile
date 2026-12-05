@@ -1,4 +1,6 @@
-# JupyterLab on gcfntnu/scanpy:1.12.3 (build 1.12.3-1). gcf-workflows runs its singlecell `notebook:`
+# JupyterLab on gcfntnu/scanpy:1.12.3-1 (build 1.12.3-2): the scanpy stack plus mudata 0.4.1, so notebooks read
+# gcf-workflows' MuData objects (.h5mu) as the scanpy image does (gcf-docker#69). Build 1.12.3-1 (on scanpy:1.12.3, without
+# mudata) was not published. gcf-workflows runs its singlecell `notebook:`
 # rules (key jupyter-scanpy) and their nbconvert HTML exports in this image.
 #
 # The base's Python packages are kept exactly: everything is installed with pip constrained to them,
@@ -11,12 +13,12 @@
 # SNAKEMAKE_VER must equal the Snakemake version gcf-workflows runs (9.7.1): with 9.26.1 (the 1.12.3
 # image) or 7.15.2 a 9.7.1 notebook job fails with "Can't get attribute ... on <module 'snakemake.io'>".
 # Rebuild under a new tag when gcf-workflows changes its Snakemake version.
-FROM gcfntnu/scanpy:1.12.3@sha256:b386644bbe0ec72ea9b55fd4da9bf03f676b8247d1b89959dadce4c85e9ff309
+FROM gcfntnu/scanpy:1.12.3-1@sha256:6337d22353e8245e88eedb9b4d30f663ccf2cf4c69be56c59717a91deacae195
 
 ARG SNAKEMAKE_VER=9.7.1
-ENV JUPYTERLAB_SCANPY_BUILD=1.12.3-1 \
+ENV JUPYTERLAB_SCANPY_BUILD=1.12.3-2 \
     SNAKEMAKE_VER=${SNAKEMAKE_VER} \
-    SCANPY_BASE_VERSIONS="scanpy==1.12.3 anndata==0.13.3.post0 pandas==3.0.5 numpy==2.5.2"
+    SCANPY_BASE_VERSIONS="scanpy==1.12.3 anndata==0.13.3.post0 pandas==3.0.5 numpy==2.5.2 mudata==0.4.1"
 
 COPY requirements.txt /tmp/requirements.txt
 RUN pip list --format=freeze > /opt/scanpy-base-packages.txt \
@@ -35,7 +37,7 @@ RUN conda env create --file /tmp/env-r.yml \
 RUN pip list --format=freeze > /tmp/packages.txt \
     && for p in ${SCANPY_BASE_VERSIONS} "snakemake==${SNAKEMAKE_VER}"; do grep -qixF "$p" /tmp/packages.txt || { echo "expected $p" >&2; exit 1; }; done \
     && rm /tmp/packages.txt \
-    && python -c "import scanpy, anndata, matplotlib, seaborn, nbconvert, papermill, snakemake" \
+    && python -c "import scanpy, anndata, mudata, matplotlib, seaborn, nbconvert, papermill, snakemake" \
     && jupyter kernelspec list | grep -qw python3 \
     && jupyter kernelspec list | grep -qw ir
 
