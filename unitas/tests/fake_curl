@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # fake curl: logs the URL, writes a tiny file to -o, fails (like curl -f) for release 99.9;
 # <url>.md5 is the md5 of <url>'s content (wrong when FAKE_BAD_MD5 is set); FAKE_NCRNA, a FASTA
-# file, is served gzipped as the Ensembl ncRNA download; the 45S record is named by the requested id. Used by
+# file, is served gzipped as the Ensembl ncRNA download, and FAKE_CDNA as the cDNA download (by default one record
+# with a gene ID and symbol); the 45S record is named by the requested id. Used by
 # tests/test_*refdump*.sh.
 out= url=
 while (( $# )); do case $1 in -o) out=$2; shift 2 ;; --retry) shift 2 ;; -*) shift ;; *) url=$1; shift ;; esac; done
@@ -14,6 +15,8 @@ content() {
         *taxmap_embl_*_ref_132.txt.gz)
             printf 'primaryAccession\tstart\tstop\tpath\torganism_name\ttaxid\nX1\t1\t8\tEukaryota;\tHomo sapiens (human)\t 9606\nY1\t1\t4\tBacteria;\tEscherichia coli\t 562\nM1\t1\t4\tEukaryota;\tMus musculus (house mouse)\t 10090\nR1\t1\t4\tEukaryota;\tRattus norvegicus (Norway rat)\t 10116\n' | gzip -n ;;
         *.ncrna.fa.gz) if [[ -n ${FAKE_NCRNA:-} ]]; then gzip -nc "$FAKE_NCRNA"; else printf '>ENST1 ncrna\nACGT\n' | gzip -n; fi ;;
+        *.cdna.all.fa.gz) if [[ -n ${FAKE_CDNA:-} ]]; then gzip -nc "$FAKE_CDNA"; else
+            printf '>ENST2.1 cdna chromosome:x:1:1:4:1 gene:ENSG2.1 gene_biotype:protein_coding transcript_biotype:protein_coding gene_symbol:GENEA\nACGT\n' | gzip -n; fi ;;
         *.fa.gz) printf '>ENST1 ncrna\nACGT\n' | gzip -n ;;
         */mature.fa) printf '>hsa-let-7a-5p MIMAT0000062 Homo sapiens let-7a-5p\nUGAGGUAGUAGGUUGUAUAGUU\n>mmu-let-7a-5p MIMAT0000521 Mus musculus let-7a-5p\nUGAGGUAGUAGGUUGUAUAGUU\n' ;;
         */hairpin.fa) printf '>hsa-let-7a-1 MI0000060 Homo sapiens let-7a-1 stem-loop\nUGGGAUGAGGUAGUAGGUUGUAUAGUUUUAGGGUCACACCCACCACUGGGAGAUAACUAUACAAUCUACUGUCUUUCCUA\n>mmu-let-7a-1 MI0000556 Mus musculus let-7a-1 stem-loop\nUUCACUGUGGGAUGAGGUAGUAGGUUGUAUAGUUUUAGGGUCACACCCACCACUGGGAGAUAACUAUACAAUCUACUGUCUUUCCUAAGGUGAU\n' ;;

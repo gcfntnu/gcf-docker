@@ -323,6 +323,9 @@ bad=$(grep -h '^>.*>' "$dump/ncRNA.fas" "$dump/cDNA.fas" | head -3 | tr '\n' ' '
 [[ -z $bad ]] || die "headers with '>' after the first character (unitas.pl without unitas-1.8.0-6.patch?): $bad"
 bad=$(grep -E -- '-\([0-9]+\)$' "$dump/ncRNA.fas" | head -3 | tr '\n' ' ' || true)
 [[ -z $bad ]] || die "ncRNA.fas names without the gene ID, <symbol>-(n) (unitas.pl without unitas-1.8.0-6.patch?): $bad"
+# gcfntnu/gcf-docker#72: every cDNA name carries the Ensembl gene ID, <symbol>-<gene>.<version> or <gene>.<version>.
+bad=$(grep '^>' "$dump/cDNA.fas" | grep -Ev '^>[^|]+\|(.+-)?ENS[A-Z]*G[0-9]+\.[0-9]+$' | head -3 | tr '\n' ' ' || true)
+[[ -z $bad ]] || die "cDNA.fas names without the Ensembl gene ID (unitas.pl without unitas-1.8.0-11.patch?): $bad"
 # gcfntnu/gcf-docker#61 and #62: the 45S pre-rRNA in ncRNA.fas, and snoRNA/scaRNA copies masked by N in other ncRNA
 # and cDNA records (host-gene transcripts), since UNITAS divides a read equally over every matching record.
 # Masking first, so the 45S record is never masked.
