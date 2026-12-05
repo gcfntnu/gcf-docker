@@ -31,7 +31,7 @@ for (mod in c('mirna', 'isomir')) {
     check(identical(as.character(adata$obs[[column]]), want$obs[[column]]), sprintf('%s obs[%s] as written: %s', mod, column,
                                                                                      paste(as.character(adata$obs[[column]]), collapse = ', ')))
   }
-  check(identical(as.numeric(adata$obs$libsize_mirna), want$libsize_mirna), paste(mod, 'libsize_mirna'))
+  check(is.numeric(adata$obs$libsize_mirna) && identical(as.numeric(adata$obs$libsize_mirna), want$libsize_mirna), paste(mod, 'libsize_mirna'))
   x <- as.matrix(adata$X)
   check(identical(unname(x), unname(m$X)), paste(mod, 'X'))
   for (layer in names(m$layers)) check(identical(unname(as.matrix(adata$layers[[layer]])), unname(m$layers[[layer]])), paste(mod, 'layer', layer))
