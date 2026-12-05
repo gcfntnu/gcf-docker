@@ -34,7 +34,9 @@ FROM gcfntnu/build-base:22.04
 #   1.8.0-11: -refdump names Ensembl cDNA records <symbol>-<gene ID> (versioned), as ncRNA.fas records, or by the gene
 #            ID alone without a symbol (unitas-1.8.0-11.patch, gcfntnu/gcf-docker#72). UNITAS keeps the longest
 #            transcript per <transcript biotype>|<name>, so before, genes sharing a symbol kept one transcript between
-#            them, and the names carried no gene ID. unitas_build_refdump.sh rejects cDNA names without the gene ID.
+#            them, and the names carried no gene ID. unitas_build_refdump.sh keeps the Ensembl ncRNA and cDNA to the
+#            genes of the release's main GTF (the primary assembly: no alternative-haplotype or patch copies), and
+#            rejects cDNA names without the gene ID.
 #
 # The upstream host (www.smallrnagroup.uni-mainz.de) is gone, so the script and SeqMap are
 # supplied locally in files/ (git-ignored; local builds only):
