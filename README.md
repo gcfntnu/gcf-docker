@@ -40,7 +40,7 @@ Most images build on a small set of GCF base images, so build and publish a base
 
 ```
 anaconda/miniconda ─► python-base-conda:<python> ─┬─► python-default:3.12-<n>
-                                                  ├─► r-base-conda:<R> ─► r-default:<R>, sartools, orthogene, ...
+                                                  ├─► r-base-conda:<R> ─► r-default:<R>, r-analysis:<R>, sartools, orthogene, ...
                                                   └─► scanpy, star, psbio, vireo, mapmycells, ...
 ubuntu:22.04 ─► build-base:22.04 ─► bcl-convert, cellranger, unitas, metannotatorx2, ...
 ```
@@ -52,6 +52,7 @@ ubuntu:22.04 ─► build-base:22.04 ─► bcl-convert, cellranger, unitas, met
 | `gcfntnu/build-base` | `22.04` (older images use `16.04`, `20.04` and `latest`) | Ubuntu with compilers, CMake, autotools, Haskell Stack, `git`, `curl`, `wget` and common `-dev` libraries, for tools compiled from source. |
 | `gcfntnu/python-default` | `3.12-<n>` | The `default` container of gcf-workflows. Every direct dependency is pinned in [python-default/env.yml](python-default/env.yml), and the resolved environment of the published build is in [python-default/packages.txt](python-default/packages.txt). |
 | `gcfntnu/r-default` | the R version of its base | The `r-default` key of gcf-workflows: tidyverse, data.table, argparse/optparse, Cairo, hdf5r, RCurl, XML. |
+| `gcfntnu/r-analysis` | the R version of its base | R for gcf-workflows' AnnData/MuData objects: anndataR (an `.h5ad`, or one `.h5mu` modality read through its group, as [r-analysis/smoke/read_h5mu.R](r-analysis/smoke/read_h5mu.R) shows), rhdf5, SingleCellExperiment, limma, edgeR, jsonlite. `smoke/run.sh <tag>` writes a MuData with `gcfntnu/scanpy` and reads it back. |
 
 `r-base`, `python-base`, `python2-base`, `python2-base-conda` and `alpine-conda` are legacy bases that only older images use.
 
@@ -71,6 +72,7 @@ A dash under **Image** means no published image was found for the directory on D
 | [r-base-conda](r-base-conda/) | `gcfntnu/r-base-conda` | `gcfntnu/python-base-conda:3.12` |  | R from conda-forge on `python-base-conda` |
 | [python-default](python-default/) | `gcfntnu/python-default` | `gcfntnu/python-base-conda:3.12` | `3.12-1` | Default gcf-workflows container: pandas, polars, SciPy, PyArrow and friends, pinned in `env.yml` |
 | [r-default](r-default/) | `gcfntnu/r-default` | `gcfntnu/r-base-conda:4.5.3` | `4.5.3` | Default R container: tidyverse, data.table, argparse/optparse, Cairo, hdf5r |
+| [r-analysis](r-analysis/) | `gcfntnu/r-analysis` | `gcfntnu/r-base-conda:4.5.3 (digest)` |  | R analysis of AnnData/MuData objects: anndataR, rhdf5, SingleCellExperiment, limma, edgeR |
 | [r-base](r-base/) | `gcfntnu/r-base` | `bioconductor/bioconductor_docker:latest` |  | Legacy R base on `bioconductor/bioconductor_docker` |
 | [python-base](python-base/) | `gcfntnu/python-base` | `python:3.9-slim` |  | Legacy `python:3.9-slim` base |
 | [python2-base](python2-base/) | `gcfntnu/python2-base` | `python:2.7-slim` |  | Legacy Python 2.7 base |
@@ -142,7 +144,7 @@ A dash under **Image** means no published image was found for the directory on D
 | [psbio-immune](psbio-immune/) | `gcfntnu/psbio-immune` | `gcfntnu/python-base-conda:3.12` | `digest` | Parse Biosciences split-pipe with immune profiling |
 | [alevin](alevin/) | `gcfntnu/alevin` | `gcfntnu/python-base-conda:4.10.3` |  | Salmon alevin + scanpy |
 | [velocyto](velocyto/) | `gcfntnu/velocyto` | `gcfntnu/python-base-conda:4.10.3` | `0.17.17` | velocyto RNA velocity |
-| [scanpy](scanpy/) | `gcfntnu/scanpy` | `gcfntnu/python-base-conda:3.12` | `1.12.3` | Scanpy analysis environment |
+| [scanpy](scanpy/) | `gcfntnu/scanpy` | `gcfntnu/python-base-conda:3.12` | `1.12.3-1` | Scanpy analysis environment (`1.12.3-1`: the `1.12.3` image plus mudata) |
 | [scanpy-analyse](scanpy-analyse/) | — | `gcfntnu/scanpy:1.12.3` |  | Scanpy with extra R/analysis dependencies |
 | [scasa](scasa/) | `gcfntnu/scasa` | `gcfntnu/r-base-conda:4.1.1` |  | Scasa isoform quantification |
 | [doublet-detection](doublet-detection/) | `gcfntnu/doublet-detection` | `gcfntnu/scanpy:1.12.3 (digest)` |  | Doublet detection (DoubletDetection, scanpy's Scrublet, scDblFinder, scds), on the `scanpy` image's Python stack |
@@ -205,7 +207,7 @@ A dash under **Image** means no published image was found for the directory on D
 | Directory | Image | Base | Used by gcf-workflows | Description |
 | --- | --- | --- | --- | --- |
 | [jupyterlab-base](jupyterlab-base/) | `gcfntnu/jupyterlab-base` | `gcfntnu/python-base-conda:4.8.2` |  | JupyterLab base |
-| [jupyterlab-scanpy](jupyterlab-scanpy/) | `gcfntnu/jupyterlab-scanpy` | `gcfntnu/scanpy:1.12.3 (digest)` | `1.12.3` | JupyterLab on `scanpy`; runs the singlecell `notebook:` rules, so its snakemake must equal gcf-workflows' Snakemake |
+| [jupyterlab-scanpy](jupyterlab-scanpy/) | `gcfntnu/jupyterlab-scanpy` | `gcfntnu/scanpy:1.12.3-1 (digest)` | `1.12.3` | JupyterLab on `scanpy`, with mudata from `1.12.3-2`; runs the singlecell `notebook:` rules, so its snakemake must equal gcf-workflows' Snakemake |
 | [jupyterlab-rnaseq](jupyterlab-rnaseq/) | `gcfntnu/jupyterlab-rnaseq` | `gcfntnu/rnaseq:1.3` | `1.3` | JupyterLab on `rnaseq` |
 | [jupyterlab-diff-exprs](jupyterlab-diff-exprs/) | `gcfntnu/jupyterlab-diff-exprs` | `gcfntnu/diff-exprs:1.3` | `1.2` | JupyterLab on `diff-exprs` |
 | [jupyterlab-co-exprs](jupyterlab-co-exprs/) | `gcfntnu/jupyterlab-co-exprs` | `gcfntnu/co-exprs:1.0` | `1.0` | JupyterLab on `co-exprs` |
