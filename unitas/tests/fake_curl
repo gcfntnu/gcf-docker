@@ -40,7 +40,7 @@ content() {
                     printf "%s\tensembl\tgene\t%s\t%s\t.\t%s\t.\tgene_id \"%s\"; gene_version \"1\";%s gene_biotype \"%s\";\n", chr, s, e, st, g, nm, bt }'
             } | gzip -n ;;
         */bigZips/*.fa.gz) printf '>chr1\n%sGGGGGTGTAGCTCAGACGTTTTGCAACGACGACG\n>chr2\nACGT\n' "$GTPREFIX" | gzip -n ;;
-        *.MT.fa.gz) printf '>MT dna:chromosome chromosome:x:MT:1:93:1 REF\n%sGAGTGTAGCTTAACAAATTTTGCACGACGACG\n' "$GTPREFIX" | gzip -n ;;
+        *.MT.fa.gz) printf '>MT dna:chromosome chromosome:x:MT:1:92:1 REF\n%sGAGTGTAGCTTAACAAATTTTGCACGACGACG\n' "$GTPREFIX" | gzip -n ;;
         *.fa.gz) printf '>ENST1 ncrna\nACGT\n' | gzip -n ;;
         */mature.fa) printf '>hsa-let-7a-5p MIMAT0000062 Homo sapiens let-7a-5p\nUGAGGUAGUAGGUUGUAUAGUU\n>mmu-let-7a-5p MIMAT0000521 Mus musculus let-7a-5p\nUGAGGUAGUAGGUUGUAUAGUU\n' ;;
         */hairpin.fa) printf '>hsa-let-7a-1 MI0000060 Homo sapiens let-7a-1 stem-loop\nUGGGAUGAGGUAGUAGGUUGUAUAGUUUUAGGGUCACACCCACCACUGGGAGAUAACUAUACAAUCUACUGUCUUUCCUA\n>mmu-let-7a-1 MI0000556 Mus musculus let-7a-1 stem-loop\nUUCACUGUGGGAUGAGGUAGUAGGUUGUAUAGUUUUAGGGUCACACCCACCACUGGGAGAUAACUAUACAAUCUACUGUCUUUCCUAAGGUGAU\n' ;;

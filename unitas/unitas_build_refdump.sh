@@ -228,12 +228,13 @@ fetch "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=nuccore&id=$
     "$src/$pre_rrna.fa" fasta
 fetch "https://gtrnadb.ucsc.edu/genomes/eukaryota/$gtrnadb-tRNAs.fa" "$src/$trna" fasta
 # tRF-1 and tRNA leaders (gcfntnu/gcf-docker#71): cut from the UCSC genome of the GtRNAdb assembly at the GtRNAdb
-# coordinates, and from Ensembl's MT sequence at the GTF's Mt_tRNA genes (unitas_trna_flanks.pl); dated by the build.
+# coordinates, and from Ensembl's MT sequence at the Mt_tRNA records of the ncRNA FASTA unitas.pl reads
+# (unitas_trna_flanks.pl); dated by the build.
 genome=$ucsc.fa.gz
 mt=$ens_name.$ens_asm.dna.$mt_kind.MT.fa.gz
 fetch "https://hgdownload.soe.ucsc.edu/goldenPath/$ucsc/bigZips/$genome" "$src/$genome" fasta.gz
 fetch "$ens_base/dna/$mt" "$src/$mt" fasta.gz
-perl "$flanks" --gtrnadb "$src/$trna" --genome "$src/$genome" --gtf "$src/$gtf" --mt "$src/$mt" \
+perl "$flanks" --gtrnadb "$src/$trna" --genome "$src/$genome" --ncrna "$src/primary.$ncrna" --mt "$src/$mt" \
     --trf1 "$U/tRF-1/$species.tRF-1.fas" --leader "$U/tRNA_leader/$species.tRNA_leader.fas" > "$workdir/flanks.log" 2>&1 \
     || die "building the tRF-1 and tRNA leaders failed: $(tail -2 "$workdir/flanks.log")"
 flanks_note=$(tail -1 "$workdir/flanks.log")
@@ -241,7 +242,7 @@ echo "$flanks_note"
 rm -f "$src/$genome"
 for f in tRF-1 tRNA_leader; do
     date -u +%d.%m.%Y | tr -d '\n' > "$U/$f/release"
-    printf '%s\t%s\t%s\t%s\n' "$f.fas" "gcf:unitas_trna_flanks.pl from $trna, $genome, $gtf and $mt" \
+    printf '%s\t%s\t%s\t%s\n' "$f.fas" "gcf:unitas_trna_flanks.pl from $trna, $genome, $ncrna and $mt" \
         "$(sha256sum "$U/$f/$species.$f.fas" | cut -d' ' -f1)" "NA" >> "$sources"
 done
 renamed=$workdir/gcf_hairpin_renamed.tsv
@@ -351,15 +352,15 @@ bad=$(grep -h '^>.*>' "$dump/ncRNA.fas" "$dump/cDNA.fas" | head -3 | tr '\n' ' '
 bad=$(grep -E -- '-\([0-9]+\)$' "$dump/ncRNA.fas" | head -3 | tr '\n' ' ' || true)
 [[ -z $bad ]] || die "ncRNA.fas names without the gene ID, <symbol>-(n) (unitas.pl without unitas-1.8.0-6.patch?): $bad"
 # gcfntnu/gcf-docker#72: every cDNA name carries the Ensembl gene ID, <symbol>-<gene>.<version> or <gene>.<version>.
-bad=$(grep '^>' "$dump/cDNA.fas" | grep -Ev '^>[^|]+\|(.+-)?ENS[A-Z]*G[0-9]+\.[0-9]+$' | head -3 | tr '\n' ' ' || true)
+bad=$(grep '^>' "$dump/cDNA.fas" | grep -Ev '^>[^|]+\|(.+-)?ENS[A-Z]*G[0-9]+(\.[0-9]+)?$' | head -3 | tr '\n' ' ' || true)
 [[ -z $bad ]] || die "cDNA.fas names without the Ensembl gene ID (unitas.pl without unitas-1.8.0-11.patch?): $bad"
-# gcfntnu/gcf-docker#71: every tRF-1 and tRNA-leader record names a tRNA record of ncRNA.fas (an Mt_tRNA one by the
-# name before its gene ID), so that UNITAS counts the precursor's fragments for that tRNA.
+# gcfntnu/gcf-docker#71: every tRF-1 and tRNA-leader record names a tRNA record of ncRNA.fas (an Mt_tRNA one by its
+# name without the gene ID, as UNITAS's own files named them), so that its fragments can be traced to that tRNA.
 bad=$(awk 'FNR == 1 { file++ }
     file == 1 && /^>(tRNA|Mt_tRNA)\|/ && !/\|(tRF-1|tRNA-leader)_/ {
         n = substr($0, 2); if (n ~ /^Mt_tRNA\|/) sub(/-ENS[A-Z]*G[0-9]+(\.[0-9]+)?(_\([0-9]+\))?$/, "", n); have[n] = 1; next }
     file > 1 && /^>/ { n = substr($0, 2); sub(/\|(tRF-1|tRNA-leader)_/, "|", n); if (!(n in have)) print }' \
-    "$dump/ncRNA.fas" "$dump/tRF-1.fas" "$dump/tRNA_leader.fas" | head -3 | tr '\n' ' ')
+    "$dump/ncRNA.fas" "$dump/tRF-1.fas" "$dump/tRNA_leader.fas" | head -3 | tr '\n' ' ' || true)
 [[ -z $bad ]] || die "tRF-1 or tRNA-leader records whose tRNA has no record in ncRNA.fas: $bad"
 # gcfntnu/gcf-docker#61 and #62: the 45S pre-rRNA in ncRNA.fas, and snoRNA/scaRNA copies masked by N in other ncRNA
 # and cDNA records (host-gene transcripts), since UNITAS divides a read equally over every matching record.
@@ -369,7 +370,7 @@ perl "$extras" add45s "$dump/ncRNA.fas" "$src/$pre_rrna.fa" "45S_pre-rRNA-$pre_r
     || die "adding the 45S pre-rRNA failed"
 # gcfntnu/gcf-docker#65: the CCA on every mature tRNA, so that UNITAS's run-time check (by the last bases) adds nothing.
 perl "$extras" cca "$dump/ncRNA.fas" | tee -a "$log" || die "adding CCA to the tRNAs failed"
-bad=$(awk '/^>/ { t = ($0 ~ /^>(tRNA|Mt_tRNA)\|/ && $0 !~ /tRF-1_|tRNA-leader_/); next } t && $0 !~ /CCA$/' "$dump/ncRNA.fas" | head -1)
+bad=$(awk '/^>/ { t = ($0 ~ /^>(tRNA|Mt_tRNA)\|/ && $0 !~ /tRF-1_|tRNA-leader_/); next } t && $0 !~ /CCA$/' "$dump/ncRNA.fas" | head -1 || true)
 [[ -z $bad ]] || die "a mature tRNA record of ncRNA.fas does not end in CCA: $bad"
 if (( ! keep_raw )); then
     rm -f "$dump/ensembl_ncRNA" "$dump/ensembl_cDNA" "$dump/miRBase_hairpin"

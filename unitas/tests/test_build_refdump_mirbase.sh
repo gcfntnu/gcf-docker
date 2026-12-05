@@ -2,8 +2,8 @@
 # Synthetic check of the downloads in unitas_build_refdump.sh: only release-specific miRBase URLs are
 # requested, the release is required, an unavailable release fails, and the release and file
 # checksums are recorded in the dump; piRNA clusters come from piRNAclusterDB and SILVA 132 from
-# SILVA, md5-checked (a wrong md5 fails); the tRF-1 and tRNA leaders are cut from the UCSC genome and Ensembl's MT
-# sequence (#71), which is removed after use.
+# SILVA, md5-checked (a wrong md5 fails); the tRF-1 and tRNA leaders are cut from the UCSC genome, which is removed
+# after use, and Ensembl's MT sequence (#71).
 # The dump is rejected for ncRNA names from an unpatched unitas.pl (gcfntnu/gcf-docker#56), for cDNA names without the
 # gene ID (#72), and for tRF-1 or tRNA-leader records whose tRNA has no ncRNA.fas record (#71).
 # A fake curl (tests/fake_curl) serves tiny files and logs the requested URLs; a fake unitas.pl
@@ -67,7 +67,7 @@ printf '>tRNA|tRF-1_tRNA-Ala-AGC-1-1\nACGTTTT\n>Mt_tRNA|tRF-1_MT-TF\nAATTTT\n' |
 printf '>tRNA|tRNA-leader_tRNA-Ala-AGC-1-1\n%s\n>Mt_tRNA|tRNA-leader_MT-TF\n%s\n' "$leader" "$leader" \
     | diff -u - "$dump/tRNA_leader.fas" || fail "tRNA-leader records"
 for f in tRF-1 tRNA_leader; do
-    grep -qxF "$f.fas	gcf:unitas_trna_flanks.pl from hg38-tRNAs.fa, hg38.fa.gz, Homo_sapiens.GRCh38.116.gtf.gz and Homo_sapiens.GRCh38.dna.chromosome.MT.fa.gz	$(sha256sum "$dump/$f.fas" | cut -d' ' -f1)	NA" \
+    grep -qxF "$f.fas	gcf:unitas_trna_flanks.pl from hg38-tRNAs.fa, hg38.fa.gz, Homo_sapiens.GRCh38.ncrna.fa.gz and Homo_sapiens.GRCh38.dna.chromosome.MT.fa.gz	$(sha256sum "$dump/$f.fas" | cut -d' ' -f1)	NA" \
         "$dump/gcf_sources.tsv" || fail "gcf_sources.tsv row for $f.fas"
     grep -qE '^[0-9]{2}\.[0-9]{2}\.20[0-9]{2}$' "$tmp/ok.work/mirror/data/UNITAS/$f/release" || fail "$f release date"
 done

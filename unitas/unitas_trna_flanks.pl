@@ -7,10 +7,13 @@
 # Nuclear tRNAs: the GtRNAdb FASTA (headers end with <contig>:<start>-<end> (<strand>), 1-based) and the gzipped
 # genome FASTA of the same assembly (UCSC contig names). The genome at a tRNA's coordinates must equal GtRNAdb's
 # sequence, or the script stops (another assembly).
-# Mitochondrial tRNAs: the Mt_tRNA genes of the Ensembl GTF and Ensembl's MT sequence (circular).
-# Names as UNITAS names the tRNA records of ncRNA.fas: the first tRNA... word of a GtRNAdb header (as unitas.pl), the
-# gene_name of an Mt_tRNA gene. An Mt_tRNA gene without gene_name stops the script: ncRNA.fas names its record
-# <transcript>-<gene ID>, which the flank records cannot follow from the gene line.
+# Mitochondrial tRNAs: the Mt_tRNA records of the Ensembl ncRNA FASTA that unitas.pl reads (header location
+# <type>:<assembly>:<contig>:<start>:<end>:<1|-1>) and Ensembl's MT sequence (circular). The MT sequence at a record's
+# location must equal the record's sequence, or the script stops.
+# Names as unitas.pl names the tRNA records of ncRNA.fas: the first tRNA... word of a GtRNAdb header; for an Mt_tRNA
+# record, its name in ncRNA.fas without the gene ID (<name>-<gene ID>): the gene_symbol, else the transcript ID
+# (Ensembl 83 and earlier have no gene_symbol). A gene's transcripts share the name and must share the location; two
+# genes with one name stop the script.
 #
 # The UNITAS article (Gebert et al. 2017, BMC Genomics 18:644) defines tRF-1 as "3' end of mature tRNA to oligo-T
 # signal" and tRNA-leader as "sequence upstream of 5' ends of mature tRNAs"; lengths and the oligo-T follow UNITAS's
@@ -22,7 +25,7 @@
 #            No CCA: the 2019 records of the 42 genes whose own last three bases are CCA begin with those bases.
 # Records with a base other than ACGT, and leaders cut by the end of a (linear) contig, are left out and counted.
 #
-# Usage: unitas_trna_flanks.pl --gtrnadb TRNAS.fa --genome GENOME.fa.gz --gtf GENES.gtf.gz --mt MT.fa.gz \
+# Usage: unitas_trna_flanks.pl --gtrnadb TRNAS.fa --genome GENOME.fa.gz --ncrna NCRNA.fa.gz --mt MT.fa.gz \
 #            --trf1 OUT.fas --leader OUT.fas
 # Writes one record per tRNA and kind, >tRNA|tRF-1_<name> and >tRNA|tRNA-leader_<name> (>Mt_tRNA|... for the
 # mitochondrial ones), each sequence on one line (unitas.pl reads a record's sequence lines as separate records), and a
@@ -36,8 +39,8 @@ my $WINDOW = $MAX + 60;   # downstream bases read; a run must end within $MAX
 
 sub fail { die "unitas_trna_flanks: @_\n" }
 my %o;
-GetOptions(\%o, 'gtrnadb=s', 'genome=s', 'gtf=s', 'mt=s', 'trf1=s', 'leader=s') or fail 'bad arguments (see the header)';
-for (qw(gtrnadb genome gtf mt trf1 leader)) { defined $o{$_} or fail "--$_ is required" }
+GetOptions(\%o, 'gtrnadb=s', 'genome=s', 'ncrna=s', 'mt=s', 'trf1=s', 'leader=s') or fail 'bad arguments (see the header)';
+for (qw(gtrnadb genome ncrna mt trf1 leader)) { defined $o{$_} or fail "--$_ is required" }
 
 sub revcomp { my $s = reverse $_[0]; $s =~ tr/ACGTN/TGCAN/; return $s }
 sub gunzip { my ($path) = @_; open(my $fh, '-|', 'gzip', '-dc', $path) or fail "cannot read $path: $!"; return $fh }
@@ -126,27 +129,41 @@ my (@nuclear, %by_contig, %names);
         . join(', ', @wrong[0 .. ($#wrong < 2 ? $#wrong : 2)]) if @wrong;
 }
 
-# Mitochondrial tRNAs: the Ensembl GTF's Mt_tRNA genes on Ensembl's MT sequence.
-my @mt;
+# Mitochondrial tRNAs: the Mt_tRNA records of the Ensembl ncRNA FASTA on Ensembl's MT sequence.
+my (@mt, %mt_named);
 {
-    my $fh = gunzip($o{gtf});
+    my $fh = gunzip($o{ncrna});
+    my $t;
     while (<$fh>) {
-        next if /^#/;
-        my @f = split /\t/;
-        next unless @f >= 9 && $f[2] eq 'gene' && $f[8] =~ /gene_biotype "Mt_tRNA"/;
-        my ($name) = $f[8] =~ /gene_name "([^"]+)"/;
-        my ($id) = $f[8] =~ /gene_id "([^"]+)"/;
-        defined $name or fail 'the Mt_tRNA gene ' . ($id // "on line $.") . ' has no gene_name, so its flank records could not '
-            . 'be named as its ncRNA.fas record (<transcript>-<gene ID>)';
-        $names{$name}++ and fail "the GTF names the Mt_tRNA $name twice, or as a GtRNAdb tRNA";
-        $f[6] =~ /^[+-]$/ && $f[3] =~ /^\d+$/ && $f[4] =~ /^\d+$/ && $f[3] <= $f[4] or fail "Mt_tRNA $name: bad coordinates";
-        push @mt, { name => $name, contig => $f[0], start => $f[3], end => $f[4], strand => $f[6] };
+        s/\s+$//;
+        if (/^>(\S+)/) {
+            my $id = $1;
+            undef $t;
+            my $biotype = /gene_biotype:([^ ]+)/ ? $1 : /transcript_biotype:([^ ]+)/ ? $1 : '';   # as unitas.pl
+            next unless $biotype eq 'Mt_tRNA';
+            my $name = /gene_symbol:([^ ]+)/ ? $1 : $id;                                          # as unitas.pl
+            my ($gene) = / gene:([^ ]+)/;
+            defined $gene or fail "no gene ID in the Mt_tRNA header $_";
+            / [^ :]+:[^ :]*:([^ :]+):(\d+):(\d+):(-?1)(?: |$)/ && $2 <= $3 or fail "no location in the Mt_tRNA header $_";
+            my $new = { name => $name, gene => $gene, contig => $1, start => $2, end => $3, strand => $4 eq '1' ? '+' : '-',
+                        seq => '' };
+            if (my $old = $mt_named{$name}) {
+                $old->{gene} eq $gene or fail "the Mt_tRNA genes $old->{gene} and $gene are both named $name";
+                "@$old{qw(contig start end strand)}" eq "@$new{qw(contig start end strand)}"
+                    or fail "the Mt_tRNA $name has transcripts at different locations";
+                next;   # a further transcript of the gene: one record
+            }
+            $names{$name} and fail "the Mt_tRNA name $name is also a GtRNAdb tRNA";
+            $t = $mt_named{$name} = $new;
+            push @mt, $t;
+        }
+        elsif (defined $t) { $t->{seq} .= uc $_ }
     }
-    close $fh or fail "reading $o{gtf} failed";
-    @mt or fail "no Mt_tRNA gene in $o{gtf}";
+    close $fh or fail "reading $o{ncrna} failed";
+    @mt or fail "no Mt_tRNA record in $o{ncrna}";
     my %contigs = map { $_->{contig} => 1 } @mt;
     my @contigs = sort keys %contigs;
-    fail "Mt_tRNA genes on several contigs: @contigs" if @contigs > 1;
+    fail "Mt_tRNA records on several contigs: @contigs" if @contigs > 1;
     $fh = gunzip($o{mt});
     my ($id, $seq) = (undef, '');
     while (<$fh>) {
@@ -155,9 +172,17 @@ my @mt;
         $seq .= $_;
     }
     close $fh or fail "reading $o{mt} failed";
-    defined $id && $id eq $contigs[0] or fail "$o{mt} is not the sequence $contigs[0] of the Mt_tRNA genes";
-    $_->{end} <= length $seq or fail "Mt_tRNA $_->{name} ends after $id" for @mt;
-    flanks($_, \$seq, 1) for @mt;
+    defined $id && $id eq $contigs[0] or fail "$o{mt} is not the sequence $contigs[0] of the Mt_tRNA records";
+    my @wrong;
+    for my $t (@mt) {
+        $t->{end} <= length $seq or fail "Mt_tRNA $t->{name} ends after $id";
+        my $gene = piece(\$seq, $t->{start} - 1, $t->{end} - $t->{start} + 1, 0);
+        $gene = revcomp($gene) if $t->{strand} eq '-';
+        if ($gene ne $t->{seq}) { push @wrong, "$t->{name} ($id:$t->{start}-$t->{end} $t->{strand})"; next }
+        flanks($t, \$seq, 1);
+    }
+    fail scalar(@wrong) . " Mt_tRNA records differ from $o{mt} at their locations: "
+        . join(', ', @wrong[0 .. ($#wrong < 2 ? $#wrong : 2)]) if @wrong;
 }
 
 my %written = (trf1 => 0, leader => 0);

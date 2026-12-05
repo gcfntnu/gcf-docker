@@ -38,9 +38,10 @@ FROM gcfntnu/build-base:22.04
 #            genes of the release's main GTF (the primary assembly: no alternative-haplotype or patch copies), and
 #            rejects cDNA names without the gene ID.
 #   1.8.0-12: unitas_build_refdump.sh builds the tRF-1 (3' trailer) and tRNA-leader records from the GtRNAdb tRNAs and
-#            the UCSC genome of their assembly, and from the Ensembl Mt_tRNA genes and MT sequence
-#            (unitas_trna_flanks.pl, gcfntnu/gcf-docker#71), instead of reusing UNITAS's 2019 files, which named the
-#            tRNAs of an older GtRNAdb set (rat: none). --static-dir is gone. unitas.pl is unchanged. ca-certificates
+#            the UCSC genome of their assembly, and from the Mt_tRNA records of the Ensembl ncRNA FASTA and the MT
+#            sequence (unitas_trna_flanks.pl, gcfntnu/gcf-docker#71), instead of reusing UNITAS's 2019 files, which
+#            named the tRNAs of an older GtRNAdb set (rat: none). --static-dir is gone. The cDNA name check accepts
+#            unversioned gene IDs (Ensembl 76-82). unitas.pl is unchanged. ca-certificates
 #            is upgraded: the base image's 2021 store lacks the root of the UCSC download server (SSL.com TLS ECC
 #            Root CA 2022).
 #

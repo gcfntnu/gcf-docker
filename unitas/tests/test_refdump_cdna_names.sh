@@ -3,6 +3,7 @@
 # unitas_build_refdump.sh with the fake curl (tests/fake_curl) serving synthetic Ensembl ncRNA and cDNA FASTA and a GTF,
 # and the unitas.pl on PATH. Run it inside the image; without unitas.pl it skips.
 #   - a cDNA record is named <transcript biotype>|<symbol>-<gene ID>, or <transcript biotype>|<gene ID> without a symbol;
+#     the gene ID keeps its version, and has none before Ensembl 83;
 #   - UNITAS keeps the longest transcript per name, so a gene keeps its longest transcript of each biotype, and two
 #     genes sharing a symbol keep a record each (the unpatched <biotype>|<symbol> name kept one between them);
 #   - genes missing from the GTF (alternative haplotypes and patches) are left out of cDNA.fas and ncRNA.fas, and
@@ -45,6 +46,7 @@ records() {  # cDNA.fas -> sorted name<TAB>sequence
     h ENST00000000004.1 ENSG00000000001.1 retained_intron GENEX; printf 'TTTTT\n'   # another transcript biotype
     h ENST00000000005.1 ENSG00000000005.1 IG_V_gene; printf 'ACGTA\n'               # no symbol
     h ENST00000000009.1 ENSG00000000009.1 protein_coding GENEX; printf 'CCCCCCCCCC\n'  # an alternative haplotype's copy
+    h ENST00000000020 ENSG00000000020 protein_coding GENEY; printf 'GGTT\n'        # unversioned IDs (Ensembl 76-82)
 } > "$tmp/names.fa"
 {
     printf '>ENST00000000011.1 ncrna chromosome:GRCh38:1:1:9:1 gene:ENSG00000000011.1 gene_biotype:lncRNA transcript_biotype:lncRNA gene_symbol:LINCP\nAAACCCGGG\n'
@@ -64,12 +66,13 @@ printf '%s\t%s\n' \
     'IG_V_gene|ENSG00000000005.1' ACGTA \
     'protein_coding|GENEX-ENSG00000000001.1' CCCCCC \
     'protein_coding|GENEX-ENSG00000000002.1' GGG \
+    'protein_coding|GENEY-ENSG00000000020' GGTT \
     'retained_intron|GENEX-ENSG00000000001.1' TTTTT | sort > "$tmp/want.tsv"
 diff -u "$tmp/want.tsv" "$tmp/got.tsv" || fail "cDNA.fas records differ from the expected names and sequences"
 records "$tmp/names/out/UNITAS_refdump_homo_sapiens/ncRNA.fas" | grep '^lncRNA|' > "$tmp/got.tsv" || true
 printf '%s\t%s\n' 'lncRNA|LINCP-ENSG00000000011.1' AAACCCGGG > "$tmp/want.tsv"
 diff -u "$tmp/want.tsv" "$tmp/got.tsv" || fail "ncRNA.fas should keep the primary-assembly lncRNA only"
-grep -q $'\tgcf:genes of Homo_sapiens.GRCh38.116.gtf.gz, 5 records kept, 1 dropped\t' "$tmp/names/out/UNITAS_refdump_homo_sapiens/gcf_sources.tsv" \
+grep -q $'\tgcf:genes of Homo_sapiens.GRCh38.116.gtf.gz, 6 records kept, 1 dropped\t' "$tmp/names/out/UNITAS_refdump_homo_sapiens/gcf_sources.tsv" \
     || fail "gcf_sources.tsv lacks the cDNA counts: $(grep gcf:genes "$tmp/names/out/UNITAS_refdump_homo_sapiens/gcf_sources.tsv")"
 grep -q $'\tgcf:genes of Homo_sapiens.GRCh38.116.gtf.gz, 2 records kept, 1 dropped\t' "$tmp/names/out/UNITAS_refdump_homo_sapiens/gcf_sources.tsv" \
     || fail "gcf_sources.tsv lacks the ncRNA counts"
