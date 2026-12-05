@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Synthetic check that unitas_build_refdump.sh takes the genome assembly from the Ensembl release and the GtRNAdb set
-# from the assembly (gcfntnu/gcf-docker#67): for each row of the table in its header, the Ensembl ncRNA and cDNA and
+# from the assembly (gcfntnu/gcf-docker#67): for each row of the table in its header, the Ensembl ncRNA, cDNA and GTF and
 # the GtRNAdb tRNAs are requested on that assembly, and gcf_manifest.tsv records the release and assembly. A release
 # whose assembly has no GtRNAdb set (rat on GRCr8, Rnor_5.0) or is not supported (human GRCh37, mouse GRCm38) stops
 # before any download, the MirGeneDB release lookup included.
@@ -40,12 +40,13 @@ while read -r species release ens asm gtrnadb; do
         || fail "$name: the build failed: $(tail -3 "$tmp/$name.out")"
     base=https://ftp.ensembl.org/pub/release-$release/fasta/$species
     for u in "$base/ncrna/$ens.$asm.ncrna.fa.gz" "$base/cdna/$ens.$asm.cdna.all.fa.gz" \
+             "https://ftp.ensembl.org/pub/release-$release/gtf/$species/$ens.$asm.$release.gtf.gz" \
              "https://gtrnadb.ucsc.edu/genomes/eukaryota/$gtrnadb-tRNAs.fa"; do
         grep -qxF "$u" "$tmp/$name.urls" || fail "$name: $u was not requested: $(grep -E 'ensembl|gtrnadb' "$tmp/$name.urls" | tr '\n' ' ')"
     done
-    [[ $(grep -cE 'ftp\.ensembl\.org|gtrnadb\.ucsc\.edu' "$tmp/$name.urls") == 3 ]] || fail "$name: other Ensembl or GtRNAdb downloads"
+    [[ $(grep -cE 'ftp\.ensembl\.org|gtrnadb\.ucsc\.edu' "$tmp/$name.urls") == 4 ]] || fail "$name: other Ensembl or GtRNAdb downloads"
     printf 'key\tvalue\nspecies\t%s\nensembl_release\t%s\ngenome_assembly\t%s\nassembly_sources\t%s\ngtrnadb\t%s\nbuilder_image\t%s\n' \
-        "$species" "$release" "$asm" 'Ensembl ncRNA, Ensembl cDNA, GtRNAdb tRNAs' "$gtrnadb" 1.8.0-test \
+        "$species" "$release" "$asm" 'Ensembl ncRNA, Ensembl cDNA, Ensembl GTF, GtRNAdb tRNAs' "$gtrnadb" 1.8.0-test \
         | diff -u - "$tmp/$name/UNITAS_refdump_$species/gcf_manifest.tsv" || fail "$name: gcf_manifest.tsv"
     tar -tzf "$tmp/$name/UNITAS_refdump_$species.tar.gz" | grep -qx "UNITAS_refdump_$species/gcf_manifest.tsv" \
         || fail "$name: gcf_manifest.tsv is not in the archive"

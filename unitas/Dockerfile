@@ -1,6 +1,6 @@
 FROM gcfntnu/build-base:22.04
 
-# unitas 1.8.0 with GCF fixes (image tag 1.8.0-10).
+# unitas 1.8.0 with GCF fixes (image tag 1.8.0-11).
 #   1.8.0-1: offline build and workflow fixes, see unitas-1.8.0-1.patch.
 #   1.8.0-2: unitas_build_refdump.sh strips own species prefixes from miRBase hairpin names
 #            (unitas_normalize_hairpin.awk, gcfntnu/gcf-docker#8). unitas.pl is unchanged.
@@ -31,6 +31,12 @@ FROM gcfntnu/build-base:22.04
 #            assembly, stopping where no set exists (rat GRCr8, Ensembl 114 and later), and records the release and
 #            assembly in gcf_manifest.tsv (gcfntnu/gcf-docker#67). Before, rat was always GRCr8 with GtRNAdb rn7.
 #            unitas.pl is unchanged.
+#   1.8.0-11: -refdump names Ensembl cDNA records <symbol>-<gene ID> (versioned), as ncRNA.fas records, or by the gene
+#            ID alone without a symbol (unitas-1.8.0-11.patch, gcfntnu/gcf-docker#72). UNITAS keeps the longest
+#            transcript per <transcript biotype>|<name>, so before, genes sharing a symbol kept one transcript between
+#            them, and the names carried no gene ID. unitas_build_refdump.sh keeps the Ensembl ncRNA and cDNA to the
+#            genes of the release's main GTF (the primary assembly: no alternative-haplotype or patch copies), and
+#            rejects cDNA names without the gene ID.
 #
 # The upstream host (www.smallrnagroup.uni-mainz.de) is gone, so the script and SeqMap are
 # supplied locally in files/ (git-ignored; local builds only):
@@ -45,9 +51,10 @@ FROM gcfntnu/build-base:22.04
 # piRNAclusterDB and SILVA.
 
 ENV UNITAS_VERSION=1.8.0
-ENV UNITAS_BUILD=1.8.0-10
+ENV UNITAS_BUILD=1.8.0-11
 ARG UNITAS_PATCH=unitas-1.8.0-1.patch
 ARG UNITAS_PATCH_REFDUMP=unitas-1.8.0-6.patch
+ARG UNITAS_PATCH_CDNA=unitas-1.8.0-11.patch
 ENV PATH=/opt/unitas:$PATH
 
 RUN apt-get update --fix-missing && apt-get install -y \
@@ -76,14 +83,15 @@ RUN cpanm LWP::Simple \
     Scalar::Util
 
 WORKDIR /opt/unitas
-COPY files/unitas_${UNITAS_VERSION}.pl files/seqmap.exe ${UNITAS_PATCH} ${UNITAS_PATCH_REFDUMP} unitas_build_refdump.sh unitas_normalize_hairpin.awk \
+COPY files/unitas_${UNITAS_VERSION}.pl files/seqmap.exe ${UNITAS_PATCH} ${UNITAS_PATCH_REFDUMP} ${UNITAS_PATCH_CDNA} unitas_build_refdump.sh unitas_normalize_hairpin.awk \
      unitas_mirgenedb2mirbase.awk unitas_silva_species.awk unitas_refdump_extras.pl mirgenedb_species.tsv ./
 RUN dos2unix unitas_${UNITAS_VERSION}.pl
 # Legacy header-length patches (already present in the script from gcfntnu/unitas:1.8.0; no-ops then)
 RUN sed -i 's/head>30/head>1000/; s/head,0,27/head,0,1000/' unitas_${UNITAS_VERSION}.pl
 RUN patch unitas_${UNITAS_VERSION}.pl < ${UNITAS_PATCH} \
     && patch unitas_${UNITAS_VERSION}.pl < ${UNITAS_PATCH_REFDUMP} \
-    && rm ${UNITAS_PATCH} ${UNITAS_PATCH_REFDUMP} \
+    && patch unitas_${UNITAS_VERSION}.pl < ${UNITAS_PATCH_CDNA} \
+    && rm ${UNITAS_PATCH} ${UNITAS_PATCH_REFDUMP} ${UNITAS_PATCH_CDNA} \
     && perl -c unitas_${UNITAS_VERSION}.pl
 RUN ln -s unitas_${UNITAS_VERSION}.pl unitas.pl \
     && chmod 755 /opt/unitas/unitas* /opt/unitas/seqmap.exe \

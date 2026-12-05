@@ -1,0 +1,19 @@
+--- a/unitas_1.8.0.pl
++++ b/unitas_1.8.0.pl
+@@ -40,7 +40,7 @@
+ 	}
+ 
+ $|=1;
+-$unitas_version="1.8.0-6";
++$unitas_version="1.8.0-11";
+ $last_modified="21. December 2022"; # bug fix in finding best matches
+ $t0=time;
+ 
+@@ -12047,6 +12047,7 @@
+ 					{
+ 					$symbol=$&;
+ 					$symbol=~s/gene_symbol://;
++					$symbol.="-$1" if $_=~/ gene:([^ ]+)/; # gcf 1.8.0-11: <symbol>-<gene ID>, as ncRNA.fas names, so genes sharing a symbol keep a record each (gcfntnu/gcf-docker#72)
+ 					}
+ 				elsif($_=~s/gene:[^ ]+//)
+ 					{

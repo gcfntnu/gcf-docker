@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # fake unitas.pl -refdump -species S -mirror M: a dump with the files the builder checks, named for the species;
-# FAKE_UNITAS_NCRNA (printf %b) replaces ncRNA.fas; ncRNA.fas holds one mature tRNA record (the CCA step needs one).
+# FAKE_UNITAS_NCRNA and FAKE_UNITAS_CDNA (printf %b) replace ncRNA.fas and cDNA.fas; ncRNA.fas holds one mature tRNA
+# record (the CCA step needs one), cDNA.fas one record named with its gene ID (the builder requires it, #72).
 # Used by tests/test_build_refdump_mirbase.sh and tests/test_refdump_assembly.sh.
 species=$3 d=UNITAS_refdump_$3
 case $species in homo_sapiens) org=Human ;; mus_musculus) org=Mouse ;; rattus_norvegicus) org=Rat ;; *) exit 2 ;; esac
@@ -8,4 +9,6 @@ mkdir -p "$d"
 for f in db_versions.info ncRNA.fas cDNA.fas tRF-1.fas tRNA_leader.fas miRBase_mature piRclDB \
          "miRBase_hairpin_$org.fas" "miRBase_hairpin_non-$org.fas"; do printf '>x\nACGT\n' > "$d/$f"; done
 printf '>x\nACGT\n>tRNA|tRNA-Ala-AGC-1-1\nGGGGGTGTAGCTCAG\n' > "$d/ncRNA.fas"
+printf '>protein_coding|GENEA-ENSG2.1\nACGT\n' > "$d/cDNA.fas"
 [[ -z ${FAKE_UNITAS_NCRNA:-} ]] || printf '%b' "$FAKE_UNITAS_NCRNA" > "$d/ncRNA.fas"
+[[ -z ${FAKE_UNITAS_CDNA:-} ]] || printf '%b' "$FAKE_UNITAS_CDNA" > "$d/cDNA.fas"
