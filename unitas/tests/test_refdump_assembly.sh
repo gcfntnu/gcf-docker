@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Synthetic check that unitas_build_refdump.sh takes the genome assembly from the Ensembl release and the GtRNAdb set
-# from the assembly (gcfntnu/gcf-docker#67): for each row of the table in its header, the Ensembl ncRNA, cDNA and GTF and
-# the GtRNAdb tRNAs are requested on that assembly, and gcf_manifest.tsv records the release and assembly. A release
+# from the assembly (gcfntnu/gcf-docker#67): for each row of the table in its header, the Ensembl ncRNA, cDNA, GTF and
+# MT sequence, the GtRNAdb tRNAs and the UCSC genome (#71) are requested on that assembly, and gcf_manifest.tsv records
+# the release and assembly. A release
 # whose assembly has no GtRNAdb set (rat on GRCr8, Rnor_5.0) or is not supported (human GRCh37, mouse GRCm38) stops
 # before any download, the MirGeneDB release lookup included.
 # A fake curl (tests/fake_curl) serves tiny files and logs the requested URLs; a fake unitas.pl
@@ -13,14 +14,6 @@ script=$here/../unitas_build_refdump.sh
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
-mkdir -p "$tmp/static"
-printf '>tRNA|tRF-1_x\nACGT\n' > "$tmp/static/tRF-1.fas"
-printf '>s\nACGT\n' > "$tmp/static/tRNA_leader.fas"
-cat > "$tmp/static/db_versions.info" <<'EOF'
-tRF-1 sequence data version/date: ......... 09.04.2019 (dd.mm.yyyy)
-tRNA-leader sequence data version/date: ... 09.04.2019 (dd.mm.yyyy)
-EOF
-
 # The fakes are exported functions, not files on PATH (see tests/test_build_refdump_mirbase.sh).
 export FAKE_CURL=$here/fake_curl FAKE_UNITAS=$here/fake_unitas
 curl() { bash "$FAKE_CURL" "$@"; }
@@ -29,36 +22,38 @@ export -f curl unitas.pl
 build() {  # name species release args...: runs the builder, logs to $tmp/<name>.{out,urls}
     local name=$1 species=$2 release=$3; shift 3
     export FAKE_CURL_LOG=$tmp/$name.urls; : > "$FAKE_CURL_LOG"
-    bash "$script" --species "$species" --static-dir "$tmp/static" --ensembl-release "$release" \
+    bash "$script" --species "$species" --ensembl-release "$release" \
         --outdir "$tmp/$name" "$@" > "$tmp/$name.out" 2>&1
 }
 
-# species release Ensembl-name assembly GtRNAdb: the table's rows, at their bounds.
-while read -r species release ens asm gtrnadb; do
+# species release Ensembl-name assembly GtRNAdb Ensembl-MT-file-kind: the table's rows, at their bounds.
+while read -r species release ens asm gtrnadb mt_kind; do
     name=$species-$release
     UNITAS_BUILD=1.8.0-test build "$name" "$species" "$release" --mirbase-release 23.1 \
         || fail "$name: the build failed: $(tail -3 "$tmp/$name.out")"
     base=https://ftp.ensembl.org/pub/release-$release/fasta/$species
     for u in "$base/ncrna/$ens.$asm.ncrna.fa.gz" "$base/cdna/$ens.$asm.cdna.all.fa.gz" \
              "https://ftp.ensembl.org/pub/release-$release/gtf/$species/$ens.$asm.$release.gtf.gz" \
-             "https://gtrnadb.ucsc.edu/genomes/eukaryota/$gtrnadb-tRNAs.fa"; do
-        grep -qxF "$u" "$tmp/$name.urls" || fail "$name: $u was not requested: $(grep -E 'ensembl|gtrnadb' "$tmp/$name.urls" | tr '\n' ' ')"
+             "https://gtrnadb.ucsc.edu/genomes/eukaryota/$gtrnadb-tRNAs.fa" "$base/dna/$ens.$asm.dna.$mt_kind.MT.fa.gz" \
+             "https://hgdownload.soe.ucsc.edu/goldenPath/${gtrnadb#*/}/bigZips/${gtrnadb#*/}.fa.gz"; do
+        grep -qxF "$u" "$tmp/$name.urls" || fail "$name: $u was not requested: $(grep -E 'ensembl|ucsc' "$tmp/$name.urls" | tr '\n' ' ')"
     done
-    [[ $(grep -cE 'ftp\.ensembl\.org|gtrnadb\.ucsc\.edu' "$tmp/$name.urls") == 4 ]] || fail "$name: other Ensembl or GtRNAdb downloads"
+    [[ $(grep -cE 'ftp\.ensembl\.org|\.ucsc\.edu' "$tmp/$name.urls") == 6 ]] || fail "$name: other Ensembl, GtRNAdb or UCSC downloads"
     printf 'key\tvalue\nspecies\t%s\nensembl_release\t%s\ngenome_assembly\t%s\nassembly_sources\t%s\ngtrnadb\t%s\nbuilder_image\t%s\n' \
-        "$species" "$release" "$asm" 'Ensembl ncRNA, Ensembl cDNA, Ensembl GTF, GtRNAdb tRNAs' "$gtrnadb" 1.8.0-test \
+        "$species" "$release" "$asm" 'Ensembl ncRNA, Ensembl cDNA, Ensembl GTF, Ensembl MT sequence, GtRNAdb tRNAs, UCSC genome' \
+        "$gtrnadb" 1.8.0-test \
         | diff -u - "$tmp/$name/UNITAS_refdump_$species/gcf_manifest.tsv" || fail "$name: gcf_manifest.tsv"
     tar -tzf "$tmp/$name/UNITAS_refdump_$species.tar.gz" | grep -qx "UNITAS_refdump_$species/gcf_manifest.tsv" \
         || fail "$name: gcf_manifest.tsv is not in the archive"
 done <<'EOF'
-homo_sapiens 76 Homo_sapiens GRCh38 Hsapi38/hg38
-homo_sapiens 116 Homo_sapiens GRCh38 Hsapi38/hg38
-mus_musculus 103 Mus_musculus GRCm39 Mmusc39/mm39
-mus_musculus 116 Mus_musculus GRCm39 Mmusc39/mm39
-rattus_norvegicus 80 Rattus_norvegicus Rnor_6.0 Rnorv6/rn6
-rattus_norvegicus 104 Rattus_norvegicus Rnor_6.0 Rnorv6/rn6
-rattus_norvegicus 105 Rattus_norvegicus mRatBN7.2 Rnorv7/rn7
-rattus_norvegicus 113 Rattus_norvegicus mRatBN7.2 Rnorv7/rn7
+homo_sapiens 76 Homo_sapiens GRCh38 Hsapi38/hg38 chromosome
+homo_sapiens 116 Homo_sapiens GRCh38 Hsapi38/hg38 chromosome
+mus_musculus 103 Mus_musculus GRCm39 Mmusc39/mm39 chromosome
+mus_musculus 116 Mus_musculus GRCm39 Mmusc39/mm39 chromosome
+rattus_norvegicus 80 Rattus_norvegicus Rnor_6.0 Rnorv6/rn6 chromosome
+rattus_norvegicus 104 Rattus_norvegicus Rnor_6.0 Rnorv6/rn6 chromosome
+rattus_norvegicus 105 Rattus_norvegicus mRatBN7.2 Rnorv7/rn7 primary_assembly
+rattus_norvegicus 113 Rattus_norvegicus mRatBN7.2 Rnorv7/rn7 primary_assembly
 EOF
 
 # Outside the table: stops before any download, naming the assembly and the reason. With MirGeneDB and no

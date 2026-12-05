@@ -17,8 +17,12 @@
 #                               do not fit (see the awk header).
 #                               The species' 45S pre-rRNA, a pinned RefSeq version from NCBI
 #                               (human NR_046235.3, mouse NR_046233.2, rat NR_046239.1).
-# Reused from an existing dump: tRF-1 and tRNA leaders, which were only ever served by the
-#                               smallRNAgroup server.
+#                               For the tRF-1 and tRNA leaders: the UCSC genome FASTA of the
+#                               GtRNAdb assembly (<db>.fa.gz) and Ensembl's MT sequence.
+# Built here (gcfntnu/gcf-docker#71): tRF-1 (3' trailers) and tRNA leaders of the GtRNAdb tRNAs and the
+# Ensembl Mt_tRNA genes, cut from the genome by unitas_trna_flanks.pl (rules in its header). UNITAS's own
+# files, only ever served by the smallRNAgroup server, named the tRNAs of an older GtRNAdb set (rat's
+# carry no tRNA names).
 #
 # The sources are placed in a local mirror of the old server layout and processed by unitas' own
 # -refdump code (unitas.pl -mirror), so the files are formatted exactly as UNITAS expects.
@@ -28,8 +32,7 @@
 # The image's unitas.pl (unitas-1.8.0-6.patch) names Ensembl ncRNA records without a gene symbol by
 # the transcript ID (lncRNA|ENST...-ENSG..., formerly with the FASTA '>') and a gene's further
 # transcripts <symbol>-<gene>_(n) (formerly <symbol>-(n), which merged transcripts of genes sharing a
-# symbol); the dump is rejected if either old form appears (gcfntnu/gcf-docker#56). The static
-# tRF-1 and tRNA-leader names lose any '>' after their first character (rat: tRF-1_>#297).
+# symbol); the dump is rejected if either old form appears (gcfntnu/gcf-docker#56).
 # The image's unitas.pl (unitas-1.8.0-11.patch) names Ensembl cDNA records <symbol>-<gene>, or <gene> without a symbol;
 # before, <symbol> alone (gcfntnu/gcf-docker#72). UNITAS keeps the longest transcript per <transcript biotype>|<name>,
 # so each gene now keeps its own record; the dump is rejected if a cDNA name lacks the gene ID.
@@ -52,11 +55,10 @@
 # GFF as gcf_mirgenedb.gff3 for annotation. UNITAS still labels the database "miRBase" in
 # db_versions.info; gcf_mirna_db.tsv in the dump records which database was used.
 #
-# Usage: unitas_build_refdump.sh --species NAME --static-dir DIR --ensembl-release N --outdir DIR
+# Usage: unitas_build_refdump.sh --species NAME --ensembl-release N --outdir DIR
 #                                [--mirna-db mirbase|mirgenedb] [--mirbase-release X]
 #                                [--mirgenedb-release X] [--workdir DIR] [--keep-raw]
 #   --species          homo_sapiens | mus_musculus | rattus_norvegicus
-#   --static-dir       existing UNITAS_refdump_<species> to take tRF-1 and tRNA leaders from
 #   --ensembl-release  Ensembl release to download, e.g. 116; it decides the assembly (below)
 #   --outdir           writes UNITAS_refdump_<species>/ and UNITAS_refdump_<species>.tar.gz here
 #   --mirna-db         miRNA database: mirbase (default) or mirgenedb
@@ -67,25 +69,25 @@
 #   --keep-raw         keep the raw downloads (ensembl_ncRNA, ensembl_cDNA, miRBase_hairpin) in
 #                      the dump; UNITAS only reads them while building the dump
 #
-# Assembly (gcfntnu/gcf-docker#67): the Ensembl ncRNA, cDNA and GTF and the GtRNAdb tRNAs come from one genome
-# assembly, the one of the Ensembl release. A release whose assembly has no GtRNAdb set, or that the builder does not
-# support, stops before any download instead of mixing assemblies:
-#   species            Ensembl release  assembly   GtRNAdb
+# Assembly (gcfntnu/gcf-docker#67): the Ensembl ncRNA, cDNA, GTF and MT sequence, the GtRNAdb tRNAs and the UCSC
+# genome (at the GtRNAdb coordinates, for the tRF-1 and tRNA leaders, #71) come from one genome assembly, the one of
+# the Ensembl release. A release whose assembly has no GtRNAdb set, or that the builder does not support, stops before
+# any download instead of mixing assemblies:
+#   species            Ensembl release  assembly   GtRNAdb and UCSC genome
 #   homo_sapiens       76 and later     GRCh38     Hsapi38/hg38    (75 and earlier, GRCh37: stop)
 #   mus_musculus       103 and later    GRCm39     Mmusc39/mm39    (102 and earlier, GRCm38: stop)
 #   rattus_norvegicus  80-104           Rnor_6.0   Rnorv6/rn6
 #                      105-113          mRatBN7.2  Rnorv7/rn7
 #                      114 and later    GRCr8      none: stop      (79 and earlier, Rnor_5.0: none, stop)
 # The other sources have no genome coordinates the dump uses: miRBase or MirGeneDB, SILVA and the 45S record are
-# sequences, and the piRNA clusters, tRF-1 and tRNA leaders are not tied to this assembly. The dump records the release
-# and assembly in gcf_manifest.tsv (key, value), which gcf-workflows checks against the genome's Ensembl release.
+# sequences, and the piRNA clusters are not tied to this assembly. The dump records the release and assembly in
+# gcf_manifest.tsv (key, value), which gcf-workflows checks against the genome's Ensembl release.
 set -euo pipefail
 
-species= static= ensembl= outdir= mirbase_release= workdir= keep_raw=0 mirna_db=mirbase mirgenedb_release=
+species= ensembl= outdir= mirbase_release= workdir= keep_raw=0 mirna_db=mirbase mirgenedb_release=
 while (( $# )); do
     case $1 in
         --species) species=$2; shift 2 ;;
-        --static-dir) static=$2; shift 2 ;;
         --ensembl-release) ensembl=$2; shift 2 ;;
         --outdir) outdir=$2; shift 2 ;;
         --mirna-db) mirna_db=$2; shift 2 ;;
@@ -104,6 +106,8 @@ silva_awk=$here/unitas_silva_species.awk
 [[ -r $silva_awk ]] || die "missing $silva_awk"
 extras=$here/unitas_refdump_extras.pl   # beside the builder, as the awk helpers
 [[ -r $extras ]] || die "missing $extras"
+flanks=$here/unitas_trna_flanks.pl
+[[ -r $flanks ]] || die "missing $flanks"
 mirgenedb_awk=$here/unitas_mirgenedb2mirbase.awk
 mirgenedb_species=$here/mirgenedb_species.tsv
 case $mirna_db in
@@ -111,7 +115,7 @@ case $mirna_db in
     mirgenedb) for f in "$mirgenedb_awk" "$mirgenedb_species"; do [[ -r $f ]] || die "missing $f"; done ;;
     *) die "--mirna-db must be mirbase or mirgenedb, got $mirna_db" ;;
 esac
-for name in species static ensembl outdir; do
+for name in species ensembl outdir; do
     [[ -n ${!name} ]] || die "--${name/ensembl/ensembl-release} is required (see --help)"
 done
 [[ $ensembl =~ ^[1-9][0-9]*$ ]] || die "--ensembl-release must be a number, got $ensembl"
@@ -123,10 +127,12 @@ case $species in
     rattus_norvegicus) ens_name=Rattus_norvegicus; org=Rat;   code=rno; taxid=10116; pre_rrna=NR_046239.1 ;;
     *) die "unsupported species $species (homo_sapiens, mus_musculus, rattus_norvegicus)" ;;
 esac
-# The assembly of the Ensembl release and its GtRNAdb set (the table in the header), before any download.
+# The assembly of the Ensembl release and its GtRNAdb set (the table in the header), before any download; Ensembl
+# names the MT sequence file of mRatBN7.2 primary_assembly, the others chromosome.
 no_assembly() {  # assembly reason
     die "$species on Ensembl $ensembl is $1, $2; supported: human 76 and later (GRCh38), mouse 103 and later (GRCm39), rat 80-104 (Rnor_6.0) and 105-113 (mRatBN7.2)"
 }
+mt_kind=chromosome
 case $species in
     homo_sapiens) (( ensembl >= 76 )) || no_assembly GRCh37 'which the builder does not support'
         ens_asm=GRCh38 gtrnadb=Hsapi38/hg38 ;;
@@ -134,21 +140,12 @@ case $species in
         ens_asm=GRCm39 gtrnadb=Mmusc39/mm39 ;;
     rattus_norvegicus)
         if (( ensembl >= 114 )); then no_assembly GRCr8 'which has no GtRNAdb tRNA set (no rn8)'
-        elif (( ensembl >= 105 )); then ens_asm=mRatBN7.2 gtrnadb=Rnorv7/rn7
+        elif (( ensembl >= 105 )); then ens_asm=mRatBN7.2 gtrnadb=Rnorv7/rn7 mt_kind=primary_assembly
         elif (( ensembl >= 80 )); then ens_asm=Rnor_6.0 gtrnadb=Rnorv6/rn6
         else no_assembly Rnor_5.0 'which has no GtRNAdb tRNA set (no rn5)'
         fi ;;
 esac
-
-for f in tRF-1.fas tRNA_leader.fas db_versions.info; do
-    [[ -s $static/$f ]] || die "static dump $static has no $f"
-done
-static_version() {  # value of a db_versions.info line, without "Release " and " (dd.mm.yyyy)"
-    sed -n "s/^$1[^.]*\\.\\.* *//p" "$static/db_versions.info" | sed 's/ (dd\.mm\.yyyy)$//; s/^Release //' | head -1
-}
-trf1_date=$(static_version 'tRF-1 sequence data')
-leader_date=$(static_version 'tRNA-leader sequence data')
-[[ -n $trf1_date && -n $leader_date ]] || die "could not read static data versions from $static/db_versions.info"
+ucsc=$(basename "$gtrnadb")   # the UCSC assembly name of the GtRNAdb set (hg38, mm39, rn7, rn6)
 silva_release=132
 
 # miRBase: always a pinned release. The unversioned download serves whatever is current, so a
@@ -168,7 +165,6 @@ esac
 
 mkdir -p "$outdir"
 outdir=$(cd "$outdir" && pwd)
-static=$(cd "$static" && pwd)
 if [[ -z $workdir ]]; then workdir=$(mktemp -d); trap 'rm -rf "$workdir"' EXIT; fi
 mkdir -p "$workdir"
 workdir=$(cd "$workdir" && pwd)
@@ -231,6 +227,24 @@ primary_only "$src/$cdna" "$src/primary.$cdna"
 fetch "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=nuccore&id=$pre_rrna&rettype=fasta&retmode=text" \
     "$src/$pre_rrna.fa" fasta
 fetch "https://gtrnadb.ucsc.edu/genomes/eukaryota/$gtrnadb-tRNAs.fa" "$src/$trna" fasta
+# tRF-1 and tRNA leaders (gcfntnu/gcf-docker#71): cut from the UCSC genome of the GtRNAdb assembly at the GtRNAdb
+# coordinates, and from Ensembl's MT sequence at the Mt_tRNA records of the ncRNA FASTA unitas.pl reads
+# (unitas_trna_flanks.pl); dated by the build.
+genome=$ucsc.fa.gz
+mt=$ens_name.$ens_asm.dna.$mt_kind.MT.fa.gz
+fetch "https://hgdownload.soe.ucsc.edu/goldenPath/$ucsc/bigZips/$genome" "$src/$genome" fasta.gz
+fetch "$ens_base/dna/$mt" "$src/$mt" fasta.gz
+perl "$flanks" --gtrnadb "$src/$trna" --genome "$src/$genome" --ncrna "$src/primary.$ncrna" --mt "$src/$mt" \
+    --trf1 "$U/tRF-1/$species.tRF-1.fas" --leader "$U/tRNA_leader/$species.tRNA_leader.fas" > "$workdir/flanks.log" 2>&1 \
+    || die "building the tRF-1 and tRNA leaders failed: $(tail -2 "$workdir/flanks.log")"
+flanks_note=$(tail -1 "$workdir/flanks.log")
+echo "$flanks_note"
+rm -f "$src/$genome"
+for f in tRF-1 tRNA_leader; do
+    date -u +%d.%m.%Y | tr -d '\n' > "$U/$f/release"
+    printf '%s\t%s\t%s\t%s\n' "$f.fas" "gcf:unitas_trna_flanks.pl from $trna, $genome, $ncrna and $mt" \
+        "$(sha256sum "$U/$f/$species.$f.fas" | cut -d' ' -f1)" "NA" >> "$sources"
+done
 renamed=$workdir/gcf_hairpin_renamed.tsv
 if [[ $mirna_db == mirbase ]]; then
     for f in mature hairpin; do
@@ -297,25 +311,8 @@ for unit in SSU LSU; do
     rm -f "$fasta"
 done
 
-# Static data from the existing dump, in the layout of the old server. The rat files name most
-# records with a '>' inside (tRNA|tRF-1_>#297); every '>' after the first character of a header is
-# removed, as for the Ensembl names (gcfntnu/gcf-docker#56), and counted in gcf_sources.tsv.
-strip_gt() { awk '/^>/ { h = substr($0, 2); gsub(/>/, "", h); $0 = ">" h } { print }' "$1"; }
-strip_gt "$static/tRF-1.fas" > "$U/tRF-1/$species.tRF-1.fas"
-strip_gt "$static/tRNA_leader.fas" > "$U/tRNA_leader/$species.tRNA_leader.fas"
-printf '%s' "$trf1_date" > "$U/tRF-1/release"
-printf '%s' "$leader_date" > "$U/tRNA_leader/release"
 printf '%s' "$silva_release" > "$U/SILVA_rRNA/release"
 printf 'NA' > "$U/SeqMap/release"
-for f in tRF-1.fas tRNA_leader.fas; do
-    printf '%s\t%s\t%s\t%s\n' "$f" "static:$static/$f" "$(sha256sum "$static/$f" | cut -d' ' -f1)" "NA" >> "$sources"
-    n=$(grep -c '^>.\+>' "$static/$f" || true)
-    if (( n > 0 )); then
-        out=$U/${f%.fas}/$species.$f
-        printf '%s\t%s\t%s\t%s\n' "$f" "gcf:removed '>' inside $n names" "$(sha256sum "$out" | cut -d' ' -f1)" "NA" >> "$sources"
-        echo "gcf: removed '>' inside $n $f names"
-    fi
-done
 
 # URL tables (Perl, evaluated by unitas as on the old server)
 cat > "$U/URLs/gtRNAdb" <<EOF
@@ -355,8 +352,16 @@ bad=$(grep -h '^>.*>' "$dump/ncRNA.fas" "$dump/cDNA.fas" | head -3 | tr '\n' ' '
 bad=$(grep -E -- '-\([0-9]+\)$' "$dump/ncRNA.fas" | head -3 | tr '\n' ' ' || true)
 [[ -z $bad ]] || die "ncRNA.fas names without the gene ID, <symbol>-(n) (unitas.pl without unitas-1.8.0-6.patch?): $bad"
 # gcfntnu/gcf-docker#72: every cDNA name carries the Ensembl gene ID, <symbol>-<gene>.<version> or <gene>.<version>.
-bad=$(grep '^>' "$dump/cDNA.fas" | grep -Ev '^>[^|]+\|(.+-)?ENS[A-Z]*G[0-9]+\.[0-9]+$' | head -3 | tr '\n' ' ' || true)
+bad=$(grep '^>' "$dump/cDNA.fas" | grep -Ev '^>[^|]+\|(.+-)?ENS[A-Z]*G[0-9]+(\.[0-9]+)?$' | head -3 | tr '\n' ' ' || true)
 [[ -z $bad ]] || die "cDNA.fas names without the Ensembl gene ID (unitas.pl without unitas-1.8.0-11.patch?): $bad"
+# gcfntnu/gcf-docker#71: every tRF-1 and tRNA-leader record names a tRNA record of ncRNA.fas (an Mt_tRNA one by its
+# name without the gene ID, as UNITAS's own files named them), so that its fragments can be traced to that tRNA.
+bad=$(awk 'FNR == 1 { file++ }
+    file == 1 && /^>(tRNA|Mt_tRNA)\|/ && !/\|(tRF-1|tRNA-leader)_/ {
+        n = substr($0, 2); if (n ~ /^Mt_tRNA\|/) sub(/-ENS[A-Z]*G[0-9]+(\.[0-9]+)?(_\([0-9]+\))?$/, "", n); have[n] = 1; next }
+    file > 1 && /^>/ { n = substr($0, 2); sub(/\|(tRF-1|tRNA-leader)_/, "|", n); if (!(n in have)) print }' \
+    "$dump/ncRNA.fas" "$dump/tRF-1.fas" "$dump/tRNA_leader.fas" | head -3 | tr '\n' ' ' || true)
+[[ -z $bad ]] || die "tRF-1 or tRNA-leader records whose tRNA has no record in ncRNA.fas: $bad"
 # gcfntnu/gcf-docker#61 and #62: the 45S pre-rRNA in ncRNA.fas, and snoRNA/scaRNA copies masked by N in other ncRNA
 # and cDNA records (host-gene transcripts), since UNITAS divides a read equally over every matching record.
 # Masking first, so the 45S record is never masked.
@@ -365,7 +370,7 @@ perl "$extras" add45s "$dump/ncRNA.fas" "$src/$pre_rrna.fa" "45S_pre-rRNA-$pre_r
     || die "adding the 45S pre-rRNA failed"
 # gcfntnu/gcf-docker#65: the CCA on every mature tRNA, so that UNITAS's run-time check (by the last bases) adds nothing.
 perl "$extras" cca "$dump/ncRNA.fas" | tee -a "$log" || die "adding CCA to the tRNAs failed"
-bad=$(awk '/^>/ { t = ($0 ~ /^>(tRNA|Mt_tRNA)\|/ && $0 !~ /tRF-1_|tRNA-leader_/); next } t && $0 !~ /CCA$/' "$dump/ncRNA.fas" | head -1)
+bad=$(awk '/^>/ { t = ($0 ~ /^>(tRNA|Mt_tRNA)\|/ && $0 !~ /tRF-1_|tRNA-leader_/); next } t && $0 !~ /CCA$/' "$dump/ncRNA.fas" | head -1 || true)
 [[ -z $bad ]] || die "a mature tRNA record of ncRNA.fas does not end in CCA: $bad"
 if (( ! keep_raw )); then
     rm -f "$dump/ensembl_ncRNA" "$dump/ensembl_cDNA" "$dump/miRBase_hairpin"
@@ -379,9 +384,10 @@ fi
 printf 'database\trelease\n%s\t%s\n' "$mirna_db" "${mirbase_release}${mirgenedb_release}" > "$dump/gcf_mirna_db.tsv"
 # The dump's genome assembly (gcfntnu/gcf-docker#67): gcf-workflows checks ensembl_release against the genome's release.
 printf 'key\tvalue\nspecies\t%s\nensembl_release\t%s\ngenome_assembly\t%s\nassembly_sources\t%s\ngtrnadb\t%s\nbuilder_image\t%s\n' \
-    "$species" "$ensembl" "$ens_asm" 'Ensembl ncRNA, Ensembl cDNA, Ensembl GTF, GtRNAdb tRNAs' "$gtrnadb" "${UNITAS_BUILD:-NA}" > "$dump/gcf_manifest.tsv"
+    "$species" "$ensembl" "$ens_asm" 'Ensembl ncRNA, Ensembl cDNA, Ensembl GTF, Ensembl MT sequence, GtRNAdb tRNAs, UCSC genome' \
+    "$gtrnadb" "${UNITAS_BUILD:-NA}" > "$dump/gcf_manifest.tsv"
 cp "$log" "$dump/gcf_refdump.log"
-echo "$normalize_note" >> "$dump/gcf_refdump.log"
+printf '%s\n' "$normalize_note" "$flanks_note" >> "$dump/gcf_refdump.log"
 
 rm -rf "$outdir/UNITAS_refdump_$species" "$outdir/UNITAS_refdump_$species.tar.gz"
 tar --sort=name --owner=0 --group=0 --numeric-owner --mtime='1970-01-01' \

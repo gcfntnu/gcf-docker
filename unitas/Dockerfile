@@ -1,6 +1,6 @@
 FROM gcfntnu/build-base:22.04
 
-# unitas 1.8.0 with GCF fixes (image tag 1.8.0-11).
+# unitas 1.8.0 with GCF fixes (image tag 1.8.0-12).
 #   1.8.0-1: offline build and workflow fixes, see unitas-1.8.0-1.patch.
 #   1.8.0-2: unitas_build_refdump.sh strips own species prefixes from miRBase hairpin names
 #            (unitas_normalize_hairpin.awk, gcfntnu/gcf-docker#8). unitas.pl is unchanged.
@@ -37,6 +37,13 @@ FROM gcfntnu/build-base:22.04
 #            them, and the names carried no gene ID. unitas_build_refdump.sh keeps the Ensembl ncRNA and cDNA to the
 #            genes of the release's main GTF (the primary assembly: no alternative-haplotype or patch copies), and
 #            rejects cDNA names without the gene ID.
+#   1.8.0-12: unitas_build_refdump.sh builds the tRF-1 (3' trailer) and tRNA-leader records from the GtRNAdb tRNAs and
+#            the UCSC genome of their assembly, and from the Mt_tRNA records of the Ensembl ncRNA FASTA and the MT
+#            sequence (unitas_trna_flanks.pl, gcfntnu/gcf-docker#71), instead of reusing UNITAS's 2019 files, which
+#            named the tRNAs of an older GtRNAdb set (rat: none). --static-dir is gone. The cDNA name check accepts
+#            unversioned gene IDs (Ensembl 76-82). unitas.pl is unchanged. ca-certificates
+#            is upgraded: the base image's 2021 store lacks the root of the UCSC download server (SSL.com TLS ECC
+#            Root CA 2022).
 #
 # The upstream host (www.smallrnagroup.uni-mainz.de) is gone, so the script and SeqMap are
 # supplied locally in files/ (git-ignored; local builds only):
@@ -47,11 +54,11 @@ FROM gcfntnu/build-base:22.04
 # Annotation runs are offline: provide UNITAS_refdump_<species> in the working directory;
 # seqmap.exe is picked up from PATH. Reference downloads and -riborase exit with an error.
 # -refdump only works with -mirror DIR (a local copy of the old server layout); use
-# unitas_build_refdump.sh to build reference dumps from Ensembl, GtRNAdb, miRBase or MirGeneDB,
-# piRNAclusterDB and SILVA.
+# unitas_build_refdump.sh to build reference dumps from Ensembl, GtRNAdb, the UCSC genome, miRBase or
+# MirGeneDB, piRNAclusterDB and SILVA.
 
 ENV UNITAS_VERSION=1.8.0
-ENV UNITAS_BUILD=1.8.0-11
+ENV UNITAS_BUILD=1.8.0-12
 ARG UNITAS_PATCH=unitas-1.8.0-1.patch
 ARG UNITAS_PATCH_REFDUMP=unitas-1.8.0-6.patch
 ARG UNITAS_PATCH_CDNA=unitas-1.8.0-11.patch
@@ -59,6 +66,7 @@ ENV PATH=/opt/unitas:$PATH
 
 RUN apt-get update --fix-missing && apt-get install -y \
     bzip2 \
+    ca-certificates \
     perl \
     libssl-dev \
     libarchive-extract-perl \
@@ -84,7 +92,7 @@ RUN cpanm LWP::Simple \
 
 WORKDIR /opt/unitas
 COPY files/unitas_${UNITAS_VERSION}.pl files/seqmap.exe ${UNITAS_PATCH} ${UNITAS_PATCH_REFDUMP} ${UNITAS_PATCH_CDNA} unitas_build_refdump.sh unitas_normalize_hairpin.awk \
-     unitas_mirgenedb2mirbase.awk unitas_silva_species.awk unitas_refdump_extras.pl mirgenedb_species.tsv ./
+     unitas_mirgenedb2mirbase.awk unitas_silva_species.awk unitas_refdump_extras.pl unitas_trna_flanks.pl mirgenedb_species.tsv ./
 RUN dos2unix unitas_${UNITAS_VERSION}.pl
 # Legacy header-length patches (already present in the script from gcfntnu/unitas:1.8.0; no-ops then)
 RUN sed -i 's/head>30/head>1000/; s/head,0,27/head,0,1000/' unitas_${UNITAS_VERSION}.pl
@@ -107,4 +115,5 @@ RUN ln -s unitas_${UNITAS_VERSION}.pl unitas.pl \
     && awk -v taxid=9606 -v unit=SSU -f unitas_silva_species.awk /tmp/silva.tax /tmp/silva.fa 2>/dev/null \
        | tr '\n' ' ' | grep -qx '>rRNA|SSU:A1.1.4 ACGT ' \
     && rm /tmp/silva.fa /tmp/silva.tax \
-    && perl -c unitas_refdump_extras.pl
+    && perl -c unitas_refdump_extras.pl \
+    && perl -c unitas_trna_flanks.pl

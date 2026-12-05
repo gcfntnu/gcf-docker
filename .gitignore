@@ -119,6 +119,7 @@ files/
 /unitas/seqmap.exe
 /unitas/unitas*.pl
 !/unitas/unitas_refdump_extras.pl
+!/unitas/unitas_trna_flanks.pl
 
 # One-off container builds not referenced by gcf-workflows
 /APA-Scan/

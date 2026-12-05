@@ -1,17 +1,22 @@
 #!/usr/bin/env bash
 # fake curl: logs the URL, writes a tiny file to -o, fails (like curl -f) for release 99.9;
 # <url>.md5 is the md5 of <url>'s content (wrong when FAKE_BAD_MD5 is set); FAKE_NCRNA, a FASTA
-# file, is served gzipped as the Ensembl ncRNA download, and FAKE_CDNA as the cDNA download (by default one record
-# each, with a gene ID and symbol); the Ensembl GTF lists the genes of both, except those in FAKE_ALT_GENES
-# (space-separated, unversioned: genes of alternative haplotypes); the 45S record is named by the requested id. Used by
-# tests/test_*refdump*.sh.
+# file, is served gzipped as the Ensembl ncRNA download, and FAKE_CDNA as the cDNA download (by default an lncRNA and
+# an Mt_tRNA record, and a protein_coding one, with gene IDs and symbols); the Ensembl GTF lists the genes of both, at
+# their headers' coordinates, except those in FAKE_ALT_GENES (space-separated, unversioned: genes of alternative
+# haplotypes); the 45S record is named by the requested id. The GtRNAdb tRNA (chr1:61-75), the UCSC genome (chr1) and
+# Ensembl's MT sequence fit together: tRNA-Ala-AGC-1-1 and the Mt_tRNA MT-TF (MT:61-75) sit after the 60 nt GTPREFIX,
+# followed by a trailer ending in a T-run (#71). Used by tests/test_*refdump*.sh.
 out= url=
 while (( $# )); do case $1 in -o) out=$2; shift 2 ;; --retry) shift 2 ;; -*) shift ;; *) url=$1; shift ;; esac; done
 echo "$url" >> "$FAKE_CURL_LOG"
 [[ $url == */download_version_files/99.9/* ]] && exit 22
 emit() { if [[ -n $out ]]; then cat > "$out"; else cat; fi; }
+GTPREFIX=ACGAACGAACGAACGAACGAACGAACGAACGAACGAACGAACGAACGAACGAACGAACGA   # 60 nt; its last 50 are the leaders
 ncrna() { if [[ -n ${FAKE_NCRNA:-} ]]; then cat "$FAKE_NCRNA"; else
-    printf '>ENST1.1 ncrna chromosome:x:1:1:4:1 gene:ENSG1.1 gene_biotype:lncRNA transcript_biotype:lncRNA gene_symbol:LNCA\nACGT\n'; fi; }
+    printf '>ENST1.1 ncrna chromosome:x:1:1:4:1 gene:ENSG1.1 gene_biotype:lncRNA transcript_biotype:lncRNA gene_symbol:LNCA\nACGT\n'
+    printf '>ENST3.1 ncrna chromosome:x:MT:61:75:1 gene:ENSG3.1 gene_biotype:Mt_tRNA transcript_biotype:Mt_tRNA gene_symbol:MT-TF\nGAGTGTAGCTTAACA\n'
+    fi; }
 cdna() { if [[ -n ${FAKE_CDNA:-} ]]; then cat "$FAKE_CDNA"; else
     printf '>ENST2.1 cdna chromosome:x:1:1:4:1 gene:ENSG2.1 gene_biotype:protein_coding transcript_biotype:protein_coding gene_symbol:GENEA\nACGT\n'; fi; }
 content() {
@@ -22,13 +27,24 @@ content() {
         *.ncrna.fa.gz) ncrna | gzip -n ;;
         *.cdna.all.fa.gz) cdna | gzip -n ;;
         *.gtf.gz) { printf '#!genome-build fake\n'
-            { ncrna; cdna; } | grep -o ' gene:[^ ]*' | sed 's/^ gene://; s/\.[0-9]*$//' | sort -u \
-                | grep -vxF -f <(printf '%s\n' ${FAKE_ALT_GENES:-} '#none') \
-                | awk '{ printf "1\tensembl\tgene\t1\t100\t.\t+\t.\tgene_id \"%s\"; gene_version \"1\";\n", $1 }'; } | gzip -n ;;
+            { ncrna; cdna; } | grep '^>' | awk -v alt="${FAKE_ALT_GENES:-}" '
+                BEGIN { n = split(alt, a, " "); for (i = 1; i <= n; i++) skip[a[i]] = 1 }
+                match($0, / gene:[^ ]+/) {
+                    g = substr($0, RSTART + 6, RLENGTH - 6); sub(/\.[0-9]+$/, "", g)
+                    if ((g in skip) || (g in seen)) next
+                    seen[g] = 1; chr = "1"; s = 1; e = 100; st = "+"
+                    if (match($0, / (chromosome|scaffold):[^:]*:[^:]+:[0-9]+:[0-9]+:-?1/)) {
+                        split(substr($0, RSTART + 1, RLENGTH - 1), f, ":"); chr = f[3]; s = f[4]; e = f[5]; st = f[6] == "-1" ? "-" : "+" }
+                    bt = match($0, / gene_biotype:[^ ]+/) ? substr($0, RSTART + 14, RLENGTH - 14) : "unknown"
+                    nm = match($0, / gene_symbol:[^ ]+/) ? sprintf(" gene_name \"%s\";", substr($0, RSTART + 13, RLENGTH - 13)) : ""
+                    printf "%s\tensembl\tgene\t%s\t%s\t.\t%s\t.\tgene_id \"%s\"; gene_version \"1\";%s gene_biotype \"%s\";\n", chr, s, e, st, g, nm, bt }'
+            } | gzip -n ;;
+        */bigZips/*.fa.gz) printf '>chr1\n%sGGGGGTGTAGCTCAGACGTTTTGCAACGACGACG\n>chr2\nACGT\n' "$GTPREFIX" | gzip -n ;;
+        *.MT.fa.gz) printf '>MT dna:chromosome chromosome:x:MT:1:92:1 REF\n%sGAGTGTAGCTTAACAAATTTTGCACGACGACG\n' "$GTPREFIX" | gzip -n ;;
         *.fa.gz) printf '>ENST1 ncrna\nACGT\n' | gzip -n ;;
         */mature.fa) printf '>hsa-let-7a-5p MIMAT0000062 Homo sapiens let-7a-5p\nUGAGGUAGUAGGUUGUAUAGUU\n>mmu-let-7a-5p MIMAT0000521 Mus musculus let-7a-5p\nUGAGGUAGUAGGUUGUAUAGUU\n' ;;
         */hairpin.fa) printf '>hsa-let-7a-1 MI0000060 Homo sapiens let-7a-1 stem-loop\nUGGGAUGAGGUAGUAGGUUGUAUAGUUUUAGGGUCACACCCACCACUGGGAGAUAACUAUACAAUCUACUGUCUUUCCUA\n>mmu-let-7a-1 MI0000556 Mus musculus let-7a-1 stem-loop\nUUCACUGUGGGAUGAGGUAGUAGGUUGUAUAGUUUUAGGGUCACACCCACCACUGGGAGAUAACUAUACAAUCUACUGUCUUUCCUAAGGUGAU\n' ;;
-        *tRNAs.fa) printf '>Homo_sapiens_tRNA-Ala-AGC-1-1\nGGGGGTGTAGCTCAG\n' ;;
+        *tRNAs.fa) printf '>Homo_sapiens_tRNA-Ala-AGC-1-1 (tRNAscan-SE ID: chr1.trna1) Ala (AGC) 15 bp Sc: 80.0 chr1:61-75 (+)\nGGGGGTGTAGCTCAG\n' ;;
         *efetch.fcgi*) id=${1#*id=}; printf '>%s RNA, 45S pre-ribosomal\nTACCTGGTTGATCCTGCCAG\nTCGTACGACTCTTAGCGG\n' "${id%%&*}" ;;
         *piRNAclusters.fasta) printf '>Hsap_0001 4:10087069..10432971\nTTAGGGTTCAG\n' ;;
         *) printf '<html>Version 22.1</html>\n' ;;
