@@ -14,8 +14,8 @@ RUN python -m pip install --no-cache-dir --only-binary=:all: --require-hashes \
 FROM runtime AS plugin-build
 
 # Source archive and checksum are immutable release inputs; no moving fork branch.
-ADD --checksum=sha256:d3a7afc40ae4be1c7432b26d7eba165b5dc91b8fd3f6d5f5cbf084a819efc69d \
-    https://github.com/gcfntnu/gcf-multiqc/archive/fca419bbb1d5812f04129710741b2bb7a9209f6f.tar.gz \
+ADD --checksum=sha256:c5ea885d80d198a811a0e59171c04236ee8291062979217402594d4c9b85eea0 \
+    https://github.com/gcfntnu/gcf-multiqc/archive/95a9a3b74859fc2ce45ecc83960aa9247c257b4d.tar.gz \
     /tmp/gcf-multiqc.tar.gz
 RUN python -m pip wheel --no-cache-dir --no-deps --no-build-isolation \
       --wheel-dir /dist /tmp/gcf-multiqc.tar.gz
@@ -27,8 +27,8 @@ FROM runtime
 LABEL org.opencontainers.image.title="GCF MultiQC" \
       org.opencontainers.image.description="Upstream MultiQC 1.35 with GCF reporting compatibility extensions" \
       org.opencontainers.image.source="https://github.com/gcfntnu/gcf-multiqc" \
-      org.opencontainers.image.revision="fca419bbb1d5812f04129710741b2bb7a9209f6f" \
-      org.opencontainers.image.version="1.35-gcf0.1.0-rc4-issue11" \
+      org.opencontainers.image.revision="95a9a3b74859fc2ce45ecc83960aa9247c257b4d" \
+      org.opencontainers.image.version="1.35-gcf0.1.0-rc4-issue13" \
       org.opencontainers.image.licenses="GPL-3.0-or-later"
 
 COPY --from=plugin-build /dist/ /tmp/gcf-wheel/

@@ -1,22 +1,30 @@
 # GCF MultiQC candidate image
 
-Candidate image: **`gcfntnu/gcf-multiqc:1.35-gcf0.1.0-rc4-issue11`** (Linux amd64).
+Candidate image: **`gcfntnu/gcf-multiqc:1.35-gcf0.1.0-rc4-issue13`** (Linux amd64).
 
-The current recipe pins gcf-multiqc `main` at `fca419bbb1d5812f04129710741b2bb7a9209f6f`, the merge of
-[gcf-multiqc PR 12](https://github.com/gcfntnu/gcf-multiqc/pull/12). Its UNITAS
-module shows misc_RNA (labelled "misc_RNA (Y RNA, 7SK, 7SL, …)"; mostly Y RNA
-fragments in plasma) and lncRNA (also Ensembl's older `lincRNA`) as categories
-instead of "other", and `gcf_smallrna_cutadapt` names the third pass of the
-gcf-workflows small-RNA cutadapt route ("Untrimmed 3′ adapter or primer
-sequence"). Everything else is as in the issue-9 candidate: `gcf_smallrna_cutadapt`
-for the merged small-RNA cutadapt reports, and GCF fastp reports without the
-overrepresented-sequence chart and table. The Python base and dependency lock
-remain unchanged. See [candidate validation](VALIDATION-ISSUE11.md) for the tested
-artifact.
+The current recipe pins gcf-multiqc `main` at `95a9a3b74859fc2ce45ecc83960aa9247c257b4d`, the merge of
+[gcf-multiqc PR 14](https://github.com/gcfntnu/gcf-multiqc/pull/14)
+([issue 13](https://github.com/gcfntnu/gcf-multiqc/issues/13)). It adds
+`gcf_smallrna`, a module selected explicitly (`-m gcf_smallrna`) that gives the
+gcf-workflows small-RNA report the same sections for both quantification routes,
+UNITAS and biocore 2.0. It reads only the per-sample report logs
+(`<sample>.smallrna.json`, log version 1) that the workflow's export writes from
+the route's MuData object: RNA classes, miRNA statistics and spike-ins in General
+Statistics, read lengths by class when the logs carry them, and invalid logs stop
+the run. `gcf_smallrna_cutadapt` also names the kit reagent oligos
+(gcf-workflows#380). Everything else is as in the issue-11 candidate. The Python
+base and dependency lock remain unchanged. See
+[candidate validation](VALIDATION-ISSUE13.md) for the tested artifact.
+
+The issue-11 candidate, `1.35-gcf0.1.0-rc4-issue11`
+(`sha256:298e4559cfbf7ebc0d2cb0b524234e06777981db1cc7f3758b7cc33c93009357`, plugin
+`fca419bbb1d5812f04129710741b2bb7a9209f6f`), is the image gcf-workflows selects until it switches; its record is
+[VALIDATION-ISSUE11.md](VALIDATION-ISSUE11.md). It shows UNITAS misc_RNA (Y RNA) and lncRNA as categories and names
+the third pass of the small-RNA cutadapt route.
 
 The issue-9 candidate, `1.35-gcf0.1.0-rc4-issue9`
 (`sha256:58df7c7fadc670cdb41deab8b9e208f59282eabaa87177936ce4981d1a885f8a`, plugin
-`665c4a3c02c14f619cc73852c3d8c1cdfbd53c17`), is the image gcf-workflows selects until it switches; its record is
+`665c4a3c02c14f619cc73852c3d8c1cdfbd53c17`), was selected before the issue-11 candidate; its record is
 [VALIDATION-ISSUE9.md](VALIDATION-ISSUE9.md).
 
 The issue-7 candidate, `1.35-gcf0.1.0-rc4-issue7`
@@ -34,7 +42,7 @@ describe the previous artifact.
 
 The previous rc4 artifact passed seven-fixture integration acceptance, including
 eight project and seven sequencing reports. That historical acceptance is not
-manual acceptance of the issue-7, issue-9 or issue-11 candidates.
+manual acceptance of the issue-7, issue-9, issue-11 or issue-13 candidates.
 
 The rc4 candidate preserves literal General Statistics text and sums BCL Convert
 sample/lane metrics across multiple index rows. These defects were found during
@@ -94,7 +102,7 @@ Use copied inputs and a new output directory. For example:
 mkdir -p reports
 docker run --rm --network none --user "$(id -u):$(id -g)" \
   -v "$PWD/copied-logs:/inputs:ro" -v "$PWD/reports:/output" \
-  gcfntnu/gcf-multiqc:1.35-gcf0.1.0-rc4-issue11 \
+  gcfntnu/gcf-multiqc:1.35-gcf0.1.0-rc4-issue13 \
   multiqc --strict --no-version-check --no-ai --no-megaqc-upload \
   -m fastp -m fastqc_rnaseq -m custom_content -o /output /inputs
 ```
