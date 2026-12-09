@@ -226,6 +226,7 @@ These apply to new and changed images. Older directories don't all follow them y
 ### Tags
 
 - **Tag with the main tool's version**, as in `star:2.7.11b`, `sambamba:1.0.1` or `bcl-convert:4.2.4`. For base and environment images, tag with the language version (`python-base-conda:3.12`, `r-base-conda:4.5.3`).
+- Keep `gcfntnu` tags human-readable. Never include a commit SHA, digest or other hash in a tag.
 - **Add a GCF build revision `-<n>`** when the image changes but the tool version doesn't, for example a patch, a dependency update or a fix in the recipe: `unitas:1.8.0-1`, `star:2.7.11b-2`, `python-default:3.12-1`. Older images use other suffixes (`vireo:0.5.9-gcf1`, `krona:2.8.1-240201`); keep those as they are.
 - **Record the build in the image** with an `ENV`, for example `ENV UNITAS_BUILD=1.8.0-1` or `ENV PYTHON_DEFAULT_BUILD=3.12-1`, so that a running container can tell which recipe built it.
 - **Check gcf-workflows' [`docker.config`](https://github.com/gcfntnu/gcf-workflows/blob/bfq-dev/docker.config) before reusing, overwriting or removing a tag.** It lists the `gcfntnu` tags and digests that the workflows select.
@@ -291,12 +292,17 @@ docker push gcfntnu/<image>:<tag>
 docker buildx imagetools inspect gcfntnu/<image>:<tag>    # the published digest
 ```
 
+For the Cell Ranger 11.0.0 analysis image, place the vendor's `cellranger-11.0.0.tar.gz` under `cellranger/files/`.
+For the official xz archive, pass `--build-arg CELLRANGER_ARCHIVE=cellranger-11.0.0.tar.xz` to `docker build`.
+The build checks the executable version, `count`, `aggr`, both GEX reference-building commands and `gffread`.
+Run it on an AVX2-capable x86-64 host and publish to the registry authorized for the licensed distribution. [10x installation guide](https://www.10xgenomics.com/support/software/cell-ranger/latest/tutorials/cr-tutorial-in)
+
 ### Either way
 
 1. **Build the bases first.** If the image builds on a GCF base you changed, build and push that first, or build it locally under the same tag.
 2. **Check the tag is free** before pushing, so an existing tag is not overwritten. `https://hub.docker.com/v2/repositories/gcfntnu/<image>/tags/<tag>` returns 404 for an unused tag.
 3. **Smoke-test the image** with the tool's own command on a tiny synthetic input. For images that gcf-workflows runs, also run it the way Apptainer will: as a non-root user on a read-only root filesystem, with `docker run --rm --user 1000:1000 --read-only --tmpfs /tmp gcfntnu/<image>:<tag> ...`. Running it under Apptainer itself is not needed here; that happens in gcf-workflows.
-4. **Record the digest** in the pull request. Workflows that need a fixed artifact can pin it (`gcfntnu/<image>@sha256:...`).
+4. **Record the published tag and registry digest** in the pull request so others can verify which image was tested. Configure workflows with the version tag, for example `gcfntnu/cellranger:11.0.0`.
 
 ## Changing an image used by gcf-workflows
 

@@ -1,5 +1,7 @@
 # MultiQC suite adoption handoff
 
+This is the historical rc4 handoff. For new images, follow the [release tagging and workflow selection instructions](README.md#publish-and-select-a-release).
+
 This change set replaces the legacy GCF MultiQC container in an isolated test
 installation. The linked PRs remain open for review. The rc4 image is published
 and fresh server integration acceptance passed; production promotion and
