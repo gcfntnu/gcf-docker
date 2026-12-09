@@ -291,6 +291,11 @@ docker push gcfntnu/<image>:<tag>
 docker buildx imagetools inspect gcfntnu/<image>:<tag>    # the published digest
 ```
 
+For the Cell Ranger 11.0.0 analysis image, place the vendor's `cellranger-11.0.0.tar.gz` under `cellranger/files/`.
+For the official xz archive, pass `--build-arg CELLRANGER_ARCHIVE=cellranger-11.0.0.tar.xz` to `docker build`.
+The build checks the executable version, `count`, `aggr`, both GEX reference-building commands and `gffread`.
+Run it on an AVX2-capable x86-64 host and publish to the registry authorized for the licensed distribution. [10x installation guide](https://www.10xgenomics.com/support/software/cell-ranger/latest/tutorials/cr-tutorial-in)
+
 ### Either way
 
 1. **Build the bases first.** If the image builds on a GCF base you changed, build and push that first, or build it locally under the same tag.
