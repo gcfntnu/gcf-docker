@@ -18,7 +18,7 @@ base and dependency lock remain unchanged. See
 
 The issue-11 candidate, `1.35-gcf0.1.0-rc4-issue11`
 (`sha256:298e4559cfbf7ebc0d2cb0b524234e06777981db1cc7f3758b7cc33c93009357`, plugin
-`fca419bbb1d5812f04129710741b2bb7a9209f6f`), is the image gcf-workflows selects until it switches; its record is
+`fca419bbb1d5812f04129710741b2bb7a9209f6f`), preceded the issue-13 candidate. Its record is
 [VALIDATION-ISSUE11.md](VALIDATION-ISSUE11.md). It shows UNITAS misc_RNA (Y RNA) and lncRNA as categories and names
 the third pass of the small-RNA cutadapt route.
 
@@ -83,16 +83,21 @@ docker image inspect gcf-multiqc:review-1 \
 The already-published artifact can be evaluated without rebuilding. A new local
 build is a separate artifact: Debian package repositories are not frozen, so
 it need not reproduce the published digest. Record which artifact was tested.
-The workflow PR continues to select the published digest until a separately
-reviewed update selects another accepted image.
 
-Publication is a later deliberate step. Choose a new release tag, keep package
-and image version labels consistent, and record the registry digest before
-updating the workflow mapping. The existing `build_tag_push_gcfntnu.sh` convention
-builds the supplied tag plus `latest` and immediately pushes them; do not use it
-for a build-only review. Do not overwrite published release tags. `latest` is not
-the suite's proposed selection, and the old `gcfntnu/multiqc` image remains
-available for rollback.
+## Publish and select a release
+
+Include the upstream MultiQC and GCF extension versions in the release tag. For another build
+of the same versions, append the next numbered build revision. See the [GCF tag conventions](../README.md#tags).
+Publish the new tag using the [publishing guide](../README.md#building-and-publishing).
+Verify its registry digest with `docker buildx imagetools inspect` and record the tag and digest in the release PR.
+Keep published release tags available for rollback.
+
+Use the published tag in the workflow's `docker.config`. This example selects the issue-13 candidate.
+
+```yaml
+docker:
+  multiqc: gcfntnu/gcf-multiqc:1.35-gcf0.1.0-rc4-issue13
+```
 
 ## Reporting-only validation
 
