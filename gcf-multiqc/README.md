@@ -1,8 +1,10 @@
 # GCF MultiQC candidate image
 
-Candidate image: **`gcfntnu/gcf-multiqc:1.35-gcf0.1.0-rc4-issue13`** (Linux amd64).
+Candidate image **`gcfntnu/gcf-multiqc:1.35-gcf0.1.0-rc4-1`** (Linux amd64).
 
-The current recipe pins gcf-multiqc `main` at `95a9a3b74859fc2ce45ecc83960aa9247c257b4d`, the merge of
+This build pins plugin commit `11d5bcc15510656bac769d7c31e2772bc559ed55`. The small-RNA report identifies its quantifier, records the running MultiQC version and gives each Cutadapt filter category a fixed color. The FastQC selector uses the project’s declared single-end geometry to match sample IDs across report sections.
+
+The previous issue-13 recipe pinned gcf-multiqc at `95a9a3b74859fc2ce45ecc83960aa9247c257b4d`, the merge of
 [gcf-multiqc PR 14](https://github.com/gcfntnu/gcf-multiqc/pull/14)
 ([issue 13](https://github.com/gcfntnu/gcf-multiqc/issues/13)). It adds
 `gcf_smallrna`, a module selected explicitly (`-m gcf_smallrna`) that gives the
@@ -92,11 +94,11 @@ Publish the new tag using the [publishing guide](../README.md#building-and-publi
 Verify its registry digest with `docker buildx imagetools inspect` and record the tag and digest in the release PR.
 Keep published release tags available for rollback.
 
-Use the published tag in the workflow's `docker.config`. This example selects the issue-13 candidate.
+Use the published tag in the workflow's `docker.config`. This example selects the small-RNA report candidate.
 
 ```yaml
 docker:
-  multiqc: gcfntnu/gcf-multiqc:1.35-gcf0.1.0-rc4-issue13
+  multiqc: gcfntnu/gcf-multiqc:1.35-gcf0.1.0-rc4-1
 ```
 
 ## Reporting-only validation
@@ -107,7 +109,7 @@ Use copied inputs and a new output directory. For example:
 mkdir -p reports
 docker run --rm --network none --user "$(id -u):$(id -g)" \
   -v "$PWD/copied-logs:/inputs:ro" -v "$PWD/reports:/output" \
-  gcfntnu/gcf-multiqc:1.35-gcf0.1.0-rc4-issue13 \
+  gcfntnu/gcf-multiqc:1.35-gcf0.1.0-rc4-1 \
   multiqc --strict --no-version-check --no-ai --no-megaqc-upload \
   -m fastp -m fastqc_rnaseq -m custom_content -o /output /inputs
 ```
