@@ -115,6 +115,7 @@ A dash under **Image** means no published image was found for the directory on D
 | --- | --- | --- | --- | --- |
 | [salmon](salmon/) | `gcfntnu/salmon` | `gcfntnu/python-base-conda:4.10.3` | `1.7.0` | Salmon transcript quantification |
 | [tximport](tximport/) | `gcfntnu/tximport` | `rocker/r-ver:4.6.2` (from `1.42.0`; `1.20.0` was conda on `gcfntnu/python-base-conda:4.10.3`) | `1.20.0` | tximport and DESeq2 of Bioconductor 3.24 (tximeta until `1.42.0`), with argparse, readr, data.table and jsonlite; resolved packages in [tximport/packages.txt](tximport/packages.txt). `tximport/smoke/run.sh <tag> <gcf-workflows checkout>` runs the scripts of the workflows' rules on its Salmon fixture |
+| [deseq2](deseq2/) | `gcfntnu/deseq2` | `rocker/r-ver:4.6.2` | `1.54.1` | DESeq2 of Bioconductor 3.24 with anndataR, rhdf5 and jsonlite, for rnaseq's differential expression in gcf-workflows (nothing else); resolved packages in [deseq2/packages.txt](deseq2/packages.txt). `deseq2/smoke/run.sh <tag> <gcf-workflows checkout>` writes a bulk MuData with `gcfntnu/scanpy`, reads it with the workflows' reader and fits DESeq2 |
 | [rnaseq](rnaseq/) | `gcfntnu/rnaseq` | `gcfntnu/r-base-conda:4.0.5` |  | Bioconductor RNA-seq analysis environment |
 | [diff-exprs](diff-exprs/) | `gcfntnu/diff-exprs` | `gcfntnu/r-base-conda:4.0.5` |  | Differential expression environment (edgeR, DESeq2, sva, EnhancedVolcano) |
 | [co-exprs](co-exprs/) | `gcfntnu/co-exprs` | `gcfntnu/r-base-conda:4.0.5` |  | Co-expression environment (GWENA, mixOmics, DESeq2) |
