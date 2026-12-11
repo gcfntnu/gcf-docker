@@ -19,7 +19,7 @@ ARG BIOC_VERSION=3.24
 ARG TXIMPORT_VER=1.42.0
 ARG DESEQ2_VER=1.54.1
 
-RUN apt-get update -o Acquire::Retries=10 --snapshot ${UBUNTU_SNAPSHOT} && \
+RUN apt-get update -o Acquire::Retries=10 -o APT::Update::Error-Mode=any --snapshot ${UBUNTU_SNAPSHOT} && \
     apt-get install -y --no-install-recommends -o Acquire::Retries=10 --snapshot ${UBUNTU_SNAPSHOT} \
         python3 libcurl4-openssl-dev libssl-dev libxml2-dev zlib1g-dev libbz2-dev liblzma-dev libdeflate-dev \
         libpng-dev libsqlite3-dev && \

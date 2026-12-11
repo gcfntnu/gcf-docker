@@ -10,8 +10,9 @@ set -euo pipefail
 [ "$(id -u)" != 0 ] || { echo "run as a non-root user: the containers run as the caller" >&2; exit 1; }
 tag=$1; gcf=$(cd "$2" && pwd); out=${3:-}
 if [ -n "$out" ]; then
-  [ ! -e "$out" ] || { echo "$out exists: give a new output directory" >&2; exit 1; }
-  mkdir -p "$out"; work=$(cd "$out" && pwd)
+  mkdir -p "$(dirname "$out")"
+  mkdir "$out" 2> /dev/null || { echo "$out exists: give a new output directory" >&2; exit 1; }
+  work=$(cd "$out" && pwd)
 else
   work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 fi
