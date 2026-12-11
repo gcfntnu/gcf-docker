@@ -114,6 +114,7 @@ A dash under **Image** means no published image was found for the directory on D
 | Directory | Image | Base | Used by gcf-workflows | Description |
 | --- | --- | --- | --- | --- |
 | [salmon](salmon/) | `gcfntnu/salmon` | `gcfntnu/python-base-conda:4.10.3` | `1.7.0` | Salmon transcript quantification |
+| [salmon2](salmon2/) | `gcfntnu/salmon2` | `ubuntu:24.04` | `2.13.0` | Salmon 2 (the Rust rewrite) from the release binary; its own index format. Smoke test: `salmon2/smoke/run.sh <tag>` |
 | [tximport](tximport/) | `gcfntnu/tximport` | `rocker/r-ver:4.6.2` (from `1.42.0`; `1.20.0` was conda on `gcfntnu/python-base-conda:4.10.3`) | `1.20.0` | tximport and DESeq2 of Bioconductor 3.24 (tximeta until `1.42.0`), with argparse, readr, data.table and jsonlite; resolved packages in [tximport/packages.txt](tximport/packages.txt). `tximport/smoke/run.sh <tag> <gcf-workflows checkout>` runs the scripts of the workflows' rules on its Salmon fixture |
 | [rnaseq](rnaseq/) | `gcfntnu/rnaseq` | `gcfntnu/r-base-conda:4.0.5` |  | Bioconductor RNA-seq analysis environment |
 | [diff-exprs](diff-exprs/) | `gcfntnu/diff-exprs` | `gcfntnu/r-base-conda:4.0.5` |  | Differential expression environment (edgeR, DESeq2, sva, EnhancedVolcano) |
