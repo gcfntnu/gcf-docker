@@ -44,7 +44,8 @@ for (name in names(designs)) {
   called <- rownames(r)[which(r$empirical_FDR < 0.05)]
   check(all(switched %in% called), paste(name, 'every planted switch called; missed:', paste(setdiff(switched, called), collapse = ' ')))
   check(all(r[switched[c(TRUE, FALSE)], 'estimates'] < 0) && all(r[switched[c(FALSE, TRUE)], 'estimates'] > 0), paste(name, 'switch directions'))
-  check(!any(intersect(scaled, rownames(r)) %in% called), paste(name, 'expression change without usage change not called'))
+  check(all(scaled %in% rownames(r)) && all(is.finite(r[scaled, 'empirical_FDR'])), paste(name, 'expression-only controls tested'))
+  check(!any(scaled %in% called), paste(name, 'expression change without usage change not called'))
   cat(sprintf('%s (%s): %d of %d transcripts tested, %d called at empirical FDR 0.05 (%d planted, %d other)\n', name,
               deparse(d$formula), nrow(r), nrow(counts), length(called), sum(called %in% switched), sum(!called %in% switched)))
 }

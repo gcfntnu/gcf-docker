@@ -1,5 +1,5 @@
 """A small bulk MuData like gcf-workflows' rnaseq file (rnaseq/docs/anndata-contract.md), with a planted usage switch:
-a transcript modality (estimated counts in X, TPM in layers['abundance'], effective lengths in layers['length'],
+a transcript modality (fractional estimated counts in X, TPM in layers['abundance'], effective lengths in layers['length'],
 var['gene_id']) and a gene modality of its sums, eight samples in two groups (Sample_Group a, b) and two batches.
 300 genes with two to four transcripts. Genes G000-G009 have two transcripts whose shares swap from 0.8/0.2 in group a
 to 0.2/0.8 in group b at the same gene total; genes G010-G014 have every transcript up eightfold in group b (expression
@@ -31,7 +31,7 @@ for g in range(300):
     tx_gene += [gene] * n
     mean.append(m)
 mean = np.hstack(mean)
-counts = rng.negative_binomial(50, 50 / (50 + mean)).astype(float)
+counts = np.round(rng.negative_binomial(50, 50 / (50 + mean)) * rng.uniform(0.9, 1.1, mean.shape), 3)  # fractional, as Salmon's
 length = rng.uniform(500, 3000, len(tx))[None, :] * rng.uniform(0.95, 1.05, counts.shape)
 rate = counts / length
 transcript = ad.AnnData(X=counts, obs=obs.copy(), var=pd.DataFrame({'gene_id': tx_gene}, index=tx),
