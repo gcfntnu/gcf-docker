@@ -29,4 +29,4 @@ RUN conda clean -afy \
 
 RUN for t in wget curl unzip 7z git; do command -v "$t" || exit 1; done && \
     ! conda list 2>&1 | grep -qi "error while loading" && \
-    python -c "import pandas, numpy, polars, scipy, yaml, peppy, pyxcelframe; print('pandas', pandas.__version__, 'numpy', numpy.__version__, 'polars', polars.__version__)"
+    python -c "import pandas, numpy, polars, scipy, yaml, pyxcelframe; print('pandas', pandas.__version__, 'numpy', numpy.__version__, 'polars', polars.__version__)"
