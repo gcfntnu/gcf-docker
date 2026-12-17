@@ -70,7 +70,7 @@ A dash under **Image** means no published image was found for the directory on D
 | [build-base](build-base/) | `gcfntnu/build-base` | `ubuntu:22.04` |  | Ubuntu build toolchain (compilers, CMake, autotools) for tools built from source |
 | [python-base-conda](python-base-conda/) | `gcfntnu/python-base-conda` | `anaconda/miniconda:${MINICONDA_VERSION}` |  | Miniconda with one Python version; strict conda-forge > bioconda > defaults channels |
 | [r-base-conda](r-base-conda/) | `gcfntnu/r-base-conda` | `gcfntnu/python-base-conda:3.12` |  | R from conda-forge on `python-base-conda` |
-| [python-default](python-default/) | `gcfntnu/python-default` | `gcfntnu/python-base-conda:3.12` | `3.12-1` | Default gcf-workflows container: pandas, polars, SciPy, PyArrow and friends, pinned in `env.yml` |
+| [python-default](python-default/) | `gcfntnu/python-default` | `gcfntnu/python-base-conda:3.12` | `3.12-2` | Default gcf-workflows container: pandas, polars, SciPy, PyArrow and friends, pinned in `env.yml` |
 | [r-default](r-default/) | `gcfntnu/r-default` | `gcfntnu/r-base-conda:4.5.3` | `4.5.3` | Default R container: tidyverse, data.table, argparse/optparse, Cairo, hdf5r |
 | [r-analysis](r-analysis/) | `gcfntnu/r-analysis` | `gcfntnu/r-base-conda:4.5.3 (digest)` | `4.5.3` | R analysis of AnnData/MuData objects: anndataR, rhdf5, SingleCellExperiment, limma, edgeR; release `4.5.3-1` adds readr, so `edgeR::catchSalmon` reads Salmon folders |
 | [r-base](r-base/) | `gcfntnu/r-base` | `bioconductor/bioconductor_docker:latest` |  | Legacy R base on `bioconductor/bioconductor_docker` |
