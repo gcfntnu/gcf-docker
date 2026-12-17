@@ -1,41 +1,56 @@
-# Candidate methods for differential transcript usage (DTU), for the method benchmark in gcf-benchmarks: DEXSeq, DRIMSeq
-# and fishpond of Bioconductor 3.24. Experimental: gcf-workflows does not use this image. The benchmark's frame reads a
-# bulk MuData file with anndataR and rhdf5 (gcf-workflows' common/scripts/read_h5mu.R), filters transcripts with edgeR's
-# filterByExpr and writes its record with jsonlite.
+# Candidate methods for differential transcript usage (DTU), for the method benchmark in gcf-benchmarks, release 3.24-1:
+# the image gcfntnu/dtu-candidates:3.24 (Dockerfile-3.24: DEXSeq, DRIMSeq, fishpond), unchanged, plus DoubleExpSeq, glmmTMB,
+# crumblr with variancePartition, BANDITS and CompDTUReg. Experimental: gcf-workflows does not use this image.
 #
-# Every source is pinned to one date, as in saturn/Dockerfile, so that R, edgeR, limma and the reader are those of that
-# image: R from rocker/r-ver (by digest), Ubuntu packages from the dated Ubuntu archive snapshot, CRAN and Bioconductor
-# 3.24 packages (Ubuntu binaries) from the dated Posit Package Manager snapshots. The build fails unless the packages have
-# the versions below; packages.txt records every R package of the build:
+# Built on 3.24 by digest, and installed from the same dated Posit Package Manager snapshots (its Rprofile.site), so the
+# packages that 3.24 has keep their versions: the build fails if any of them changes. CompDTUReg is not on CRAN or
+# Bioconductor; it is installed from its GitHub commit, checked by sha256. packages.txt records every R package of the build:
 #   docker run --rm gcfntnu/dtu-candidates:<tag> Rscript -e 'ip <- installed.packages(); write.table(ip[order(ip[, "Package"]), c("Package", "Version")], quote = FALSE, row.names = FALSE, col.names = FALSE)' > packages.txt
-# The tag is the Bioconductor release, because there is no main tool. smoke/run.sh tests a planted usage switch with each.
-FROM rocker/r-ver:4.6.2@sha256:b344cf44c8cfb787d9e091cb88a9694fbc771e7600edaa7b545030babfc05bf3
+# smoke/run.sh tests a planted usage switch with each method. Licences: glmmTMB AGPL-3, CompDTUReg GPL-2, the others GPL or
+# Artistic-2.0 (their DESCRIPTION files).
+FROM gcfntnu/dtu-candidates:3.24@sha256:5dfd61f90df34ef4201de9c80e25db8442690513c324697af507914020dfa8ab
 
-ENV DTU_CANDIDATES_BUILD=3.24
-ARG SNAPSHOT_DATE=2026-12-10
+ENV DTU_CANDIDATES_BUILD=3.24-1
+ARG DOUBLEEXPSEQ_VER=1.1
+ARG GLMMTMB_VER=1.1.15.2
+ARG TMB_VER=1.9.27
+ARG MATRIX_VER=1.7.6
+ARG CRUMBLR_VER=1.6.0
+ARG VARIANCEPARTITION_VER=1.44.0
+ARG BANDITS_VER=1.30.0
+ARG COMPDTUREG_COMMIT=d824df39f8628f8ffc9171edc7d673df7520ec1f
+ARG COMPDTUREG_SHA256=abbf64984b921c601d222da862e719f90e20b6f1cce468df8c4d6e3602c41538
+
 ARG UBUNTU_SNAPSHOT=20261210T000000Z
-ARG CRAN=https://p3m.dev/cran/__linux__/resolute/${SNAPSHOT_DATE}
-ARG BIOC_MIRROR=https://p3m.dev/bioconductor/__linux__/resolute/${SNAPSHOT_DATE}
-ARG BIOC_VERSION=3.24
-ARG DEXSEQ_VER=1.60.0
-ARG DRIMSEQ_VER=1.42.0
-ARG FISHPOND_VER=2.20.0
-ARG EDGER_VER=5.0.0
-
+# System libraries that the new packages' binaries need (fs, through crumblr: libuv), from 3.24's Ubuntu snapshot.
 RUN apt-get update -o Acquire::Retries=10 -o APT::Update::Error-Mode=any --snapshot ${UBUNTU_SNAPSHOT} && \
-    apt-get install -y --no-install-recommends -o Acquire::Retries=10 --snapshot ${UBUNTU_SNAPSHOT} \
-        libcurl4-openssl-dev libssl-dev libxml2-dev libpng-dev zlib1g-dev libbz2-dev liblzma-dev libdeflate-dev && \
-    rm -rf /var/lib/apt/lists/* && \
-    echo "options(repos = c(CRAN = '${CRAN}'), BioC_mirror = '${BIOC_MIRROR}')" >> /usr/local/lib/R/etc/Rprofile.site
+    apt-get install -y --no-install-recommends -o Acquire::Retries=10 --snapshot ${UBUNTU_SNAPSHOT} libuv1 && \
+    rm -rf /var/lib/apt/lists/*
 
-RUN Rscript -e "install.packages(c('BiocManager', 'jsonlite'), Ncpus = 4)" && \
-    Rscript -e "BiocManager::install(version = '${BIOC_VERSION}', ask = FALSE, update = FALSE)" && \
-    Rscript -e "BiocManager::install(c('DEXSeq', 'DRIMSeq', 'fishpond', 'edgeR', 'anndataR', 'rhdf5'), ask = FALSE, update = FALSE, Ncpus = 4)" && \
-    rm -rf /tmp/*
+# The versions of 3.24, to check after the installs below.
+RUN Rscript -e "ip <- installed.packages(); write.table(ip[, c('Package', 'Version')], '/tmp/before.tsv', quote = FALSE, row.names = FALSE, col.names = FALSE)"
+
+RUN Rscript -e "install.packages(c('DoubleExpSeq', 'glmmTMB', 'compositions', 'gtools', 'plyr', 'data.table'), Ncpus = 4)" && \
+    Rscript -e "BiocManager::install(c('crumblr', 'variancePartition', 'BANDITS', 'GenomicFeatures', 'tximport'), ask = FALSE, update = FALSE, Ncpus = 4)" && \
+    Rscript -e "download.file('https://codeload.github.com/skvanburen/CompDTUReg/tar.gz/${COMPDTUREG_COMMIT}', '/tmp/CompDTUReg.tar.gz', mode = 'wb')" && \
+    echo "${COMPDTUREG_SHA256}  /tmp/CompDTUReg.tar.gz" | sha256sum -c - && \
+    R CMD INSTALL /tmp/CompDTUReg.tar.gz && \
+    rm -rf /tmp/CompDTUReg.tar.gz /tmp/Rtmp* /tmp/downloaded_packages
+
+# Every installed package loads (a missing system library shows here, as it would at run time), except base R's tcltk,
+# which the rocker base has without Tcl/Tk, as 3.24 had.
+RUN Rscript -e "bad <- Filter(function(p) inherits(try(loadNamespace(p), silent = TRUE), 'try-error'), setdiff(rownames(installed.packages()), 'tcltk')); \
+      if (length(bad)) stop('packages that do not load: ', paste(bad, collapse = ', '))"
 
 RUN Rscript -e " \
-      want <- c(DEXSeq = '${DEXSEQ_VER}', DRIMSeq = '${DRIMSEQ_VER}', fishpond = '${FISHPOND_VER}', edgeR = '${EDGER_VER}'); \
+      before <- read.table('/tmp/before.tsv', col.names = c('p', 'v'), colClasses = 'character'); \
+      now <- installed.packages()[, 'Version']; \
+      changed <- before[now[before\$p] != before\$v, ]; \
+      if (nrow(changed)) stop('versions of 3.24 changed: ', paste(changed\$p, changed\$v, '->', now[changed\$p], collapse = ', ')); \
+      want <- c(DoubleExpSeq = '${DOUBLEEXPSEQ_VER}', glmmTMB = '${GLMMTMB_VER}', TMB = '${TMB_VER}', Matrix = '${MATRIX_VER}', \
+                crumblr = '${CRUMBLR_VER}', variancePartition = '${VARIANCEPARTITION_VER}', BANDITS = '${BANDITS_VER}', CompDTUReg = '1.0.13'); \
       got <- sapply(names(want), function(p) as.character(packageVersion(p))); \
       if (any(got != want)) stop(paste(names(want), got, collapse = ', ')); \
-      for (p in c(names(want), 'anndataR', 'rhdf5', 'jsonlite')) suppressPackageStartupMessages(library(p, character.only = TRUE)); \
-      cat(paste(names(got), got), 'DESeq2', as.character(packageVersion('DESeq2')), 'limma', as.character(packageVersion('limma')), R.version.string, '\n')"
+      for (p in c(names(want), 'DEXSeq', 'DRIMSeq', 'fishpond', 'edgeR', 'anndataR', 'rhdf5', 'jsonlite')) suppressPackageStartupMessages(library(p, character.only = TRUE)); \
+      cat(paste(names(got), got), R.version.string, '\n')" && \
+    rm /tmp/before.tsv
